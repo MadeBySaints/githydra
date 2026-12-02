@@ -387,12 +387,12 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--gold2); }
 .stat-bar .p { background: var(--lane-3); box-shadow: 0 0 5px var(--lane-3); }
 .stat-bar .n { background: var(--lane-0); box-shadow: 0 0 5px var(--lane-0); }
 @container graph (max-width: 940px) {
-  .graph-head, .commit-row:not(.hist) { grid-template-columns: 180px auto minmax(120px, 1fr) 26px 88px 70px; }
-  .commit-row:not(.hist) .sha, .graph-head .sha { display: none; }
-  .commit-row:not(.hist) .author, .graph-head .author { font-size: 0; white-space: nowrap; overflow: hidden; }
+  /* the graph nodes already show who wrote each commit */
+  .graph-head, .commit-row:not(.hist) { grid-template-columns: 170px auto minmax(140px, 1fr) 80px 64px; }
+  .commit-row:not(.hist) .sha, .graph-head .sha, .commit-row:not(.hist) .author, .graph-head .author { display: none; }
 }
-@container graph (max-width: 680px) {
-  .graph-head, .commit-row:not(.hist) { grid-template-columns: 130px auto minmax(100px, 1fr) 26px 60px; }
+@container graph (max-width: 640px) {
+  .graph-head, .commit-row:not(.hist) { grid-template-columns: 130px auto minmax(100px, 1fr) 60px; }
   .commit-row:not(.hist) .stat-cell, .graph-head .stat-cell { display: none; }
 }
 
