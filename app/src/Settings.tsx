@@ -9,8 +9,8 @@ export const THEMES = [
   ['midnight', 'Midnight blue'], ['forest', 'Forest'], ['solarized', 'Solarized dark'],
 ] as const
 
-export type Settings = { theme: string; fontSize: number; density: 'compact' | 'normal' | 'roomy'; sideW: number; detailW: number; sideOpen: boolean; detailOpen: boolean }
-export const DEFAULTS: Settings = { theme: 'dark', fontSize: 14, density: 'normal', sideW: 252, detailW: 340, sideOpen: true, detailOpen: true }
+export type Settings = { theme: string; fontSize: number; density: 'compact' | 'normal' | 'roomy'; sideW: number; detailW: number; sideOpen: boolean; detailOpen: boolean; autoFetchMin: number }
+export const DEFAULTS: Settings = { theme: 'dark', fontSize: 14, density: 'normal', sideW: 252, detailW: 340, sideOpen: true, detailOpen: true, autoFetchMin: 0 }
 const KEY = 'githydra.settings'
 const ROW = { compact: 30, normal: 40, roomy: 50 }
 
@@ -94,6 +94,13 @@ export function SettingsDialog({ s, upd, u, onClose }: { s: Settings; upd: (p: P
         <select value={s.density} onChange={e => upd({ density: e.target.value as Settings['density'] })}>
           <option value="compact">Compact</option><option value="normal">Normal</option><option value="roomy">Roomy</option>
         </select>
+        <label>Auto-fetch</label>
+        <div>
+          <select value={s.autoFetchMin} onChange={e => upd({ autoFetchMin: +e.target.value })}>
+            <option value={0}>Off</option>{[1, 5, 10, 30, 60].map(n => <option key={n} value={n}>Every {n} min</option>)}
+          </select>
+          <div className="faint">Fetches every remote of the open repository. It never asks for a password; failures show next to “Remote”.</div>
+        </div>
         <label>Panels</label>
         <div className="faint">Drag the panel edges to resize, double-click an edge to reset. <button className="link" onClick={() => upd({ sideW: DEFAULTS.sideW, detailW: DEFAULTS.detailW, sideOpen: true, detailOpen: true })}>Reset panels</button></div>
         <label>Updates</label>

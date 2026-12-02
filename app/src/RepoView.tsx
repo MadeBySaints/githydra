@@ -6,6 +6,7 @@ import { dragProps, dropMenuItems, dropProps, GraphList, graphWidth, PAGE_SIZE, 
 import { vx } from './api_viewx'
 import { rm, splitRemoteRef, type Remote } from './api_remotes'
 import { RemotesDialog } from './Remotes'
+import { useLive } from './useLive'
 import { MergePreview } from './MergePreview'
 import { Palette, type PaletteItem } from './Palette'
 import { RebaseDialog } from './Rebase'
@@ -74,6 +75,8 @@ export function RepoView({ path }: { path: string }) {
     window.addEventListener('focus', f)
     return () => { clearInterval(t); window.removeEventListener('focus', f) }
   }, [path, refresh])
+
+  const fetchError = useLive(path, refresh)
 
   /** Run an operation, show its result, and always refresh (even on failure: a merge may have left conflicts). */
   const act = useCallback(async (label: string, fn: () => Promise<unknown>, keepRedo = false) => {
@@ -349,7 +352,7 @@ export function RepoView({ path }: { path: string }) {
               </div>
             ))}
           </div>
-          <div className="section"><h3>Remote <button className="link" onClick={() => setShowRemotes(true)} title="Add, rename, edit or remove remotes">Manage</button></h3>
+          <div className="section"><h3>Remote {fetchError && <span className="fetch-warn" title={'Auto-fetch failed:\n' + fetchError}>⚠</span>} <button className="link" onClick={() => setShowRemotes(true)} title="Add, rename, edit or remove remotes">Manage</button></h3>
             {info?.remotes.map(r => <div key={r} className="item" {...dragProps({ type: 'branch', name: r, remote: true })} {...dropProps({ name: r, remote: true }, onDrop)} onDoubleClick={() => act(`Checkout ${r}`, () => api.checkout(path, r))} onContextMenu={e => branchMenu(e, r, false, true)}><span className="dot" /><span className="ellipsis">{r}</span>{eye('remote', r)}</div>)}
             {info && info.remotes.length === 0 && <div className="faint item">No remotes</div>}
           </div>

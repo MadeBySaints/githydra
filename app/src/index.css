@@ -296,3 +296,5 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--gold2); }
 .more-row { display: flex; align-items: center; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--line); }
 .more-row > b { min-width: 90px; }
 .more-row > code, .more-row > .grow { flex: 1; min-width: 0; }
+
+.fetch-warn { color: var(--warn); cursor: help; }
