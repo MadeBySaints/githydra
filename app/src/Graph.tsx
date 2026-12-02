@@ -4,12 +4,13 @@ import type { MenuItem } from './ui'
 import { windowRange, type Win } from './vxlogic'
 import { IssueChips } from './TrackerIssues'
 import { Avatar } from './Avatar'
+import { GraphCell, useRowHeight, WipCell } from './GraphCell'
+import { RefLabels } from './RefLabels'
+import { StatCell } from './StatCell'
+import { useStats, type LoadStats } from './useStats'
+import { laneColor, laneX, PAD } from './graphshape'
 
-const COLORS = ['#f2c35b', '#5ee0ff', '#c69bff', '#5be38c', '#ff8fa3', '#ffb53a', '#7aa2ff']
-const LANE_W = 14, ROW_H = 40, PAD = 14
 const MIN_GRAPH_W = 60 // fits the "GRAPH" column header
-export const laneX = (l: number) => PAD + l * LANE_W
-const col = (l: number) => COLORS[l % COLORS.length]
 
 export function graphWidth(rows: CommitRow[]): number {
   let m = 0
@@ -22,21 +23,8 @@ export function graphWidth(rows: CommitRow[]): number {
   return Math.max(laneX(m) + PAD, MIN_GRAPH_W)
 }
 
-/** One row of the commit graph: pass-through lines, merges in from above, the node, and lines to parents below. */
-export function GraphCell({ row, width }: { row: CommitRow; width: number }) {
-  const x = laneX(row.lane), mid = ROW_H / 2
-  return (
-    <svg width={width} height={ROW_H} style={{ display: 'block', overflow: 'visible' }}>
-      {row.pass.map(l => <line key={'p' + l} x1={laneX(l)} y1={0} x2={laneX(l)} y2={ROW_H} stroke={col(l)} strokeWidth={2} opacity={0.75} />)}
-      {row.from_above && <line x1={x} y1={0} x2={x} y2={mid} stroke={col(row.lane)} strokeWidth={2} opacity={0.75} />}
-      {row.merge_in.map(l => <path key={'m' + l} d={`M${laneX(l)} 0 C${laneX(l)} ${mid * 0.8} ${x} ${mid * 0.2} ${x} ${mid}`} fill="none" stroke={col(l)} strokeWidth={2} opacity={0.75} />)}
-      {row.to_parents.map((l, i) => l === row.lane
-        ? <line key={'t' + i} x1={x} y1={mid} x2={x} y2={ROW_H} stroke={col(l)} strokeWidth={2} opacity={0.75} />
-        : <path key={'t' + i} d={`M${x} ${mid} C${x} ${mid * 1.6} ${laneX(l)} ${mid * 1.2} ${laneX(l)} ${ROW_H}`} fill="none" stroke={col(l)} strokeWidth={2} opacity={0.75} />)}
-      <circle cx={x} cy={mid} r={row.to_parents.length > 1 ? 6 : 5} fill={col(row.lane)} stroke="#0d0b14" strokeWidth={2} />
-    </svg>
-  )
-}
+/** Rows carry their lane colour as --lc for accents. */
+const lane = (l: number) => ({ '--lc': laneColor(l) }) as React.CSSProperties
 
 // ---------------------------------------------------------------------------------------------
 // Virtualized list, branch visibility, drag and drop
@@ -52,24 +40,23 @@ export function wipPlace(rows: CommitRow[]): { lane: number; linked: boolean } {
   return i < 0 ? { lane: 0, linked: false } : { lane: rows[i].lane, linked: i === 0 }
 }
 
-function WipRow({ wip, gw }: { wip: Wip; gw: number }) {
-  const x = laneX(wip.lane), mid = ROW_H / 2
+function WipRow({ wip, gw, h }: { wip: Wip; gw: number; h: number }) {
   const parts = [`${wip.total} file${wip.total === 1 ? '' : 's'}`, wip.staged ? `${wip.staged} staged` : '', wip.conflicts ? `${wip.conflicts} conflicted` : ''].filter(Boolean)
   return (
-    <div className="commit-row wip" onClick={wip.onClick} title="Show the changes">
+    <div className="commit-row wip" style={lane(wip.lane)} onClick={wip.onClick} title="Show the changes">
       <span />
-      {gw > 0 ? <svg width={gw} height={ROW_H} style={{ display: 'block', overflow: 'visible' }}>
-        {wip.linked && <line x1={x} y1={mid} x2={x} y2={ROW_H} stroke={col(wip.lane)} strokeWidth={2} strokeDasharray="3 3" />}
-        <circle cx={x} cy={mid} r={5} fill="var(--bg)" stroke={col(wip.lane)} strokeWidth={2} strokeDasharray="3 2" />
-      </svg> : <span />}
-      <span className="msg">Uncommitted changes · {parts.join(', ')}</span><span /><span className="when">now</span>
+      {gw > 0 ? <WipCell lane={wip.lane} linked={wip.linked} width={gw} height={h} /> : <span />}
+      <span className="msg">Uncommitted changes · {parts.join(', ')}</span><span className="author" /><span className="stat-cell" /><span className="sha" /><span className="when">now</span>
     </div>
   )
 }
 
 /** Windowed commit list: only rows near the viewport are in the DOM, so huge histories stay smooth. Scrolls inside the nearest `.graph`. */
-export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeedMore, dragRow, dropRef, wip }: {
+export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeedMore, dragRow, dropRef, wip, loadStats, reveal }: {
   rows: CommitRow[]; gw: number; selected: string | null
+  /** bump `n` to scroll commit `id` into the middle of the view */
+  reveal?: { id: string; n: number } | null
+  loadStats?: LoadStats
   picked?: string[]
   wip?: Wip | null
   onSelect: (id: string, e: React.MouseEvent) => void; onMenu: (e: React.MouseEvent, r: CommitRow) => void
@@ -78,7 +65,9 @@ export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeed
   dropRef?: (ref: RefLabel) => React.HTMLAttributes<HTMLElement>
 }) {
   const box = useRef<HTMLDivElement>(null)
-  const [win, setWin] = useState<Win>(() => windowRange(0, 900, ROW_H, rows.length))
+  const h = useRowHeight()
+  const height = useRef(h); height.current = h
+  const [win, setWin] = useState<Win>(() => windowRange(0, 900, h, rows.length))
   const more = useRef(onNeedMore); more.current = onNeedMore
   const total = useRef(rows.length); total.current = rows.length
 
@@ -86,7 +75,7 @@ export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeed
     const el = box.current, sc = el?.closest('.graph') as HTMLElement | null
     if (!el || !sc) return
     const top = sc.getBoundingClientRect().top - el.getBoundingClientRect().top
-    const w = windowRange(top, sc.clientHeight, ROW_H, total.current)
+    const w = windowRange(top, sc.clientHeight, height.current, total.current)
     setWin(p => (p.start === w.start && p.end === w.end && p.padBottom === w.padBottom ? p : w))
     if (w.end >= total.current - 60) more.current()
   }, [])
@@ -100,23 +89,33 @@ export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeed
     const ro = new ResizeObserver(on); ro.observe(sc)
     return () => { sc.removeEventListener('scroll', on); ro.disconnect(); cancelAnimationFrame(raf) }
   }, [compute])
-  useEffect(() => { compute() }, [rows.length, compute])
+  useEffect(() => { compute() }, [rows.length, h, compute])
+  useEffect(() => {
+    const el = box.current, sc = el?.closest('.graph') as HTMLElement | null
+    const i = reveal ? rows.findIndex(r => r.id === reveal.id) : -1
+    if (!el || !sc || i < 0) return
+    sc.scrollTo({ top: sc.scrollTop + el.getBoundingClientRect().top - sc.getBoundingClientRect().top + i * height.current - sc.clientHeight / 2 })
+  }, [reveal?.n]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const end = Math.min(win.end, rows.length)
   const start = Math.min(win.start, end)
+  const stats = useStats(rows.slice(start, end).map(r => r.id), loadStats)
   return (<>
-    {wip && <WipRow wip={wip} gw={gw} />}
+    {wip && <WipRow wip={wip} gw={gw} h={h} />}
     <div ref={box} className="vx-list">
-      <div style={{ height: start * ROW_H }} />
+      <div style={{ height: start * h }} />
       {rows.slice(start, end).map(r => (
-        <div key={r.id} className={'commit-row' + ((picked?.length ? picked.includes(r.id) : r.id === selected) ? ' selected' : '')} onMouseDown={e => { if (e.shiftKey) e.preventDefault() }} onClick={e => onSelect(r.id, e)} onContextMenu={e => onMenu(e, r)} {...dragRow?.(r)}>
-          <span className="refs">{r.refs.map(x => <span key={x.kind + x.name} className={'badge ' + x.kind + (x.head ? ' head' : '')} {...(x.kind !== 'tag' ? dropRef?.(x) : {})}>{x.name}</span>)}</span>
-          {gw > 0 ? <GraphCell row={r} width={gw} /> : <span />}
-          <span className="msg" title={r.summary}>{r.summary}<IssueChips text={r.summary} /></span>
-          <span className="author"><Avatar name={r.author} />{r.author}</span><span className="when">{ago(r.time)}</span>
+        <div key={r.id} style={lane(r.lane)} className={'commit-row' + (r.to_parents.length > 1 ? ' merge' : '') + ((picked?.length ? picked.includes(r.id) : r.id === selected) ? ' selected' : '')} onMouseDown={e => { if (e.shiftKey) e.preventDefault() }} onClick={e => onSelect(r.id, e)} onContextMenu={e => onMenu(e, r)} {...dragRow?.(r)}>
+          <RefLabels refs={r.refs} dropRef={dropRef} />
+          {gw > 0 ? <GraphCell row={r} width={gw} height={h} /> : <span />}
+          <span className="msg" title={r.body ? `${r.summary}\n\n${r.body}` : r.summary}>{r.summary}<IssueChips text={r.summary} />{r.body && <span className="msg-body">{r.body}</span>}</span>
+          <span className="author"><Avatar name={r.author} />{r.author}</span>
+          <StatCell s={stats.get(r.id)} />
+          <code className="sha">{r.short}</code>
+          <span className="when" title={new Date(r.time * 1000).toLocaleString()}>{ago(r.time)}</span>
         </div>
       ))}
-      <div style={{ height: Math.max(0, rows.length - end) * ROW_H }} />
+      <div style={{ height: Math.max(0, rows.length - end) * h }} />
     </div>
   </>)
 }

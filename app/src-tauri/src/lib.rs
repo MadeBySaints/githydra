@@ -289,7 +289,7 @@ pub fn run() {
             features::items_list, features::items_save, features::items_delete, features::commit_template_get,
             features::note_get, features::note_set, features::note_delete, features::notes_list,
             features::patch_create, features::patch_save, features::patch_apply, features::patch_apply_text,
-            viewx::commit_log_page, viewx::merge_preview, viewx::push_branch, viewx::read_blob,
+            viewx::commit_log_page, viewx::commit_stats, viewx::merge_preview, viewx::push_branch, viewx::read_blob,
             viewx::diff_file_ws, viewx::commit_file_diff_ws, viewx::write_text_file,
             trackers::tracker_connect, trackers::tracker_test, trackers::tracker_has, trackers::tracker_disconnect,
             trackers::tracker_my_issues, trackers::tracker_search, trackers::tracker_get, trackers::tracker_transitions,
