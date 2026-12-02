@@ -307,6 +307,58 @@ fn send(cfg: &AiCfg, system: &str, user: &str, max_tokens: u32) -> Res<String> {
     parse_response(&cfg.provider, &v)
 }
 
+/// Files whose contents are never sent, even though their names may be listed.
+fn is_secret(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
+    name.starts_with(".env") || name.starts_with("id_rsa") || name.starts_with("id_ed25519") || [".pem", ".key", ".pfx", ".p12", ".keystore"].iter().any(|x| name.ends_with(x))
+}
+
+/// Everything uncommitted (staged, unstaged and untracked) as one diff, without likely secret files.
+fn uncommitted_diff(path: &str) -> Res<String> {
+    let repo = git2::Repository::open(path).map_err(|x| x.to_string())?;
+    let head = repo.head().ok().and_then(|h| h.peel_to_tree().ok());
+    let mut o = git2::DiffOptions::new();
+    o.include_untracked(true).recurse_untracked_dirs(true).show_untracked_content(true);
+    let diff = repo.diff_tree_to_workdir_with_index(head.as_ref(), Some(&mut o)).map_err(|x| x.to_string())?;
+    let mut out = String::new();
+    diff.print(git2::DiffFormat::Patch, |d, _, l| {
+        let p = d.new_file().path().map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default();
+        if !is_secret(&p) {
+            if matches!(l.origin(), '+' | '-' | ' ') {
+                out.push(l.origin());
+            }
+            out.push_str(&String::from_utf8_lossy(l.content()));
+        }
+        true
+    })
+    .map_err(|x| x.to_string())?;
+    Ok(out)
+}
+
+pub fn compose_prompt(files: &[String], diff: &str, conventional: bool) -> (String, String) {
+    let style = if conventional { "Use Conventional Commits subjects." } else { "Use plain imperative subjects." };
+    let sys = format!(
+        "You split uncommitted work into a few logical git commits, grouping whole files. {style} \
+Reply with only a JSON array like [{{\"message\":\"subject\",\"files\":[\"path\"]}}], in the order the commits should be made. \
+Use each listed file exactly once and no other paths. {GUARD}"
+    );
+    (sys, format!("<commits>\nFiles:\n{}\n</commits>\n<diff>\n{diff}\n</diff>", files.join("\n")))
+}
+
+#[tauri::command(async)]
+pub fn ai_compose(path: String, cfg: AiCfg, files: Vec<String>, conventional: bool) -> Res<AiText> {
+    if files.is_empty() {
+        return Err("There are no changes to group".into());
+    }
+    if files.len() > 300 {
+        return Err("Too many files to group at once (limit 300)".into());
+    }
+    let p = prepare_diff(&uncommitted_diff(&path)?, DIFF_CAP);
+    let (sys, user) = compose_prompt(&files, &p.text, conventional);
+    let out = send(&cfg, &sys, &user, 3000)?;
+    Ok(AiText { text: strip_fences(&out), note: prep_note(&p) })
+}
+
 // ---------------------------------------------------------------- git helpers
 
 fn safe_ref(r: &str) -> bool {
@@ -394,6 +446,17 @@ pub fn ai_pr_text(path: String, cfg: AiCfg, base: String, head: String) -> Res<A
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn uncommitted_diff_leaves_out_secrets() {
+        let (p, dir) = crate::history::tests::init("aidiff");
+        std::fs::write(dir.join("code.rs"), "fn visible() {}\n").unwrap();
+        std::fs::write(dir.join(".env"), "TOKEN=hidden-value\n").unwrap();
+        std::fs::write(dir.join("server.key"), "hidden-value\n").unwrap();
+        let d = uncommitted_diff(&p).unwrap();
+        assert!(d.contains("visible") && !d.contains("hidden-value"), "{d}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     fn cfg(p: &str) -> AiCfg {
         AiCfg { provider: p.into(), model: "m-1".into(), base_url: "http://localhost:11434/v1/".into() }
