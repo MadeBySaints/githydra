@@ -150,6 +150,49 @@ pub fn cloud_patch_read(root: String, name: String) -> Res<String> {
     std::fs::read_to_string(f).map_err(|x| format!("Could not read the patch (is it still syncing?): {x}"))
 }
 
+/// Write every branch and tag into one `git bundle` file in the cloud folder. A bundle is a single
+/// finished file, so a sync client cannot corrupt it the way it can a live `.git` folder.
+#[tauri::command(async)]
+pub fn cloud_backup(path: String, root: String) -> Res<String> {
+    let name = new_name(&path, "", "bundle");
+    let dest = file_in(&root, "backups", &name)?;
+    if dest.exists() {
+        return Err("A backup was just made; try again in a moment".into());
+    }
+    let tmp = std::env::temp_dir().join(format!("githydra-{}-{name}", std::process::id()));
+    let t = tmp.to_string_lossy().to_string();
+    let made = crate::cli::git(&path, &["bundle", "create", &t, "--all"])
+        .and_then(|_| crate::cli::git(&path, &["bundle", "verify", &t]))
+        .and_then(|_| std::fs::copy(&tmp, &dest).map(|_| ()).map_err(|x| x.to_string()).map(|_| String::new()));
+    let _ = std::fs::remove_file(&tmp);
+    made.map(|_| name)
+}
+
+/// Clone a backup into `dest` (which must not exist or be empty) with all its branches.
+#[tauri::command(async)]
+pub fn cloud_restore(root: String, name: String, dest: String) -> Res<String> {
+    use crate::cli::git;
+    let bundle = file_in(&root, "backups", &name)?;
+    let d = Path::new(&dest);
+    if !d.is_absolute() || std::fs::read_dir(d).map(|mut e| e.next().is_some()).unwrap_or(false) || d.is_file() {
+        return Err("Choose a new or empty folder".into());
+    }
+    let parent = d.parent().ok_or("bad destination")?;
+    std::fs::create_dir_all(parent).map_err(|x| x.to_string())?;
+    git(&parent.to_string_lossy(), &["clone", "-q", "--", &bundle.to_string_lossy(), &dest])?;
+    let have = git(&dest, &["for-each-ref", "--format=%(refname:short)", "refs/heads"])?;
+    let remote = git(&dest, &["for-each-ref", "--format=%(refname)", "refs/remotes/origin"])?;
+    for full in remote.lines() {
+        let Some(branch) = full.strip_prefix("refs/remotes/origin/") else { continue };
+        if branch != "HEAD" && !have.lines().any(|h| h == branch) {
+            git(&dest, &["branch", "--no-track", branch, full])?;
+        }
+    }
+    // the bundle is not a real remote
+    git(&dest, &["remote", "remove", "origin"])?;
+    Ok(dest)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -161,6 +204,24 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         (d.to_string_lossy().to_string(), d)
+    }
+
+    #[test]
+    fn backup_and_restore_every_branch() {
+        let (p, dir) = init("cloudbackup");
+        let (r, rdir) = root("backup");
+        commit_file(&p, &dir, "a.txt", "one\n", "start");
+        git(&p, &["branch", "feature/x"]).unwrap();
+        git(&p, &["tag", "v1"]).unwrap();
+        let name = cloud_backup(p.clone(), r.clone()).unwrap();
+        let dest = rdir.join("restored").to_string_lossy().to_string();
+        cloud_restore(r.clone(), name.clone(), dest.clone()).unwrap();
+        assert_eq!(git(&dest, &["for-each-ref", "--format=%(refname)"]).unwrap(), "refs/heads/feature/x\nrefs/heads/main\nrefs/tags/v1");
+        assert!(git(&dest, &["remote"]).unwrap().is_empty());
+        assert!(cloud_restore(r.clone(), name, dest).is_err(), "folder is not empty");
+        assert!(cloud_restore(r, "../x.bundle".into(), "/tmp/y".into()).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&rdir);
     }
 
     #[test]

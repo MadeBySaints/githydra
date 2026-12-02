@@ -9,6 +9,8 @@ export const cloud = {
   list: (root: string, kind: CloudKind) => invoke<CloudFile[]>('cloud_list', { root, kind }),
   remove: (root: string, kind: CloudKind, name: string) => invoke<void>('cloud_delete', { root, kind, name }),
   savePatch: (path: string, root: string, label: string) => invoke<string>('cloud_patch_save', { path, root, label }),
+  backup: (path: string, root: string) => invoke<string>('cloud_backup', { path, root }),
+  restore: (root: string, name: string, dest: string) => invoke<string>('cloud_restore', { root, name, dest }),
   readPatch: (root: string, name: string) => invoke<string>('cloud_patch_read', { root, name }),
   detect: () => invoke<CloudFolder[]>('cloud_detect'),
 }
