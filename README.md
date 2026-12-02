@@ -6,8 +6,8 @@ A free, local-first Git client. No accounts, no paywalled features, no telemetry
 
 | Folder | What |
 |---|---|
-| `app/` | Desktop UI (React + TS + Vite). Tauri 2 + Rust (`git2`) backend goes in `app/src-tauri`. |
-| `site/` | Landing page (todo). |
+| `app/` | The desktop app: React + TypeScript UI with a Tauri 2 + Rust (`git2`) backend in `app/src-tauri`. |
+| `site/forgejo/` | Landing page, theme and logo for the project Forgejo server. |
 
 ## Run the UI
 ```
