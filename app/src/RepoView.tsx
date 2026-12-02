@@ -15,6 +15,7 @@ import { Avatar } from './Avatar'
 import { SetupDialog, SETUP_TABS, type SetupTab } from './SetupDialog'
 import { TerminalPanel, useTerminals } from './Terminal'
 import { AgentsDialog } from './Agents'
+import { ComposerDialog } from './Composer'
 import { addTab } from './termstore'
 import { MergePreview } from './MergePreview'
 import { Palette, type PaletteItem } from './Palette'
@@ -67,6 +68,7 @@ export function RepoView({ path }: { path: string }) {
   const [picked, setPicked] = useState<string[]>([])
   const [setupTab, setSetupTab] = useState<SetupTab | null>(null)
   const [showAgents, setShowAgents] = useState(false)
+  const [composing, setComposing] = useState<string[] | null>(null)
   const [tools, setTools] = useState<ToolTab | null>(null)
   const redo = useRef<string[]>([])
   const gv = useGraphView(path)
@@ -491,6 +493,7 @@ export function RepoView({ path }: { path: string }) {
               {!amendOn && <CommitExtras path={path} msg={msg} setMsg={setMsg} />}
               {!amendOn && <AiGenerateButton path={path} msg={msg} setMsg={setMsg} disabled={staged.length === 0} />}
               <button className="btn" disabled={amendOn ? false : !msg.trim() || staged.length === 0} onClick={doCommit}>{amendOn ? 'Amend' : 'Commit'}</button>
+              {files.length > 1 && !conflicts.length && <button className="link" onClick={() => setComposing(files.map(f => f.path))}>Split into several commits…</button>}
             </div>
           </>}
         </aside>
@@ -507,6 +510,7 @@ export function RepoView({ path }: { path: string }) {
       {mp && <MergePreview repo={path} source={mp.source} target={mp.target} kind={mp.kind} onClose={() => setMp(null)} onConfirm={() => runPreviewed(mp.source, mp.target, mp.kind)} />}
       {setupTab && <SetupDialog path={path} initial={setupTab} onClose={() => setSetupTab(null)} onChanged={refresh} />}
       {showAgents && <AgentsDialog path={path} onClose={() => setShowAgents(false)} onChanged={refresh} onTerminal={(dir, title) => term.change(t => addTab(t, dir, title))} />}
+      {composing && <ComposerDialog path={path} files={composing} onClose={() => setComposing(null)} onRun={act} />}
       {showRemotes && <RemotesDialog path={path} onClose={() => setShowRemotes(false)} onChanged={refresh} />}
       {trackerIssues && <TrackerIssuesModal path={path} onClose={() => setTrackerIssues(false)} onChanged={refresh} />}
       {hosting && <HostingModal path={path} branch={info?.head ?? null} onClose={() => setHosting(false)} />}
