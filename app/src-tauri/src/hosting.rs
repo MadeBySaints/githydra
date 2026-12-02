@@ -1422,8 +1422,8 @@ mod tests {
         assert_eq!((p.host.as_str(), p.path.as_str(), p.scheme.as_str()), ("github.com", "me/proj", "ssh"));
         let p = parse_remote("https://user@GitLab.example.com:8443/a/b/c.git").unwrap();
         assert_eq!((p.host.as_str(), p.path.as_str()), ("gitlab.example.com:8443", "a/b/c"));
-        let p = parse_remote("ssh://git@git.dpsusa.org:2222/me/x").unwrap();
-        assert_eq!((p.host.as_str(), p.path.as_str()), ("git.dpsusa.org", "me/x"));
+        let p = parse_remote("ssh://git@git.dpsusa.dev:2222/me/x").unwrap();
+        assert_eq!((p.host.as_str(), p.path.as_str()), ("git.dpsusa.dev", "me/x"));
         assert!(parse_remote("C:\\repos\\x").is_none());
         assert!(parse_remote("/home/me/x").is_none());
         assert!(parse_remote("ftp://x/y").is_none());
@@ -1437,7 +1437,7 @@ mod tests {
         assert_eq!(classify("bitbucket.org"), Kind::Bitbucket);
         assert_eq!(classify("ssh.dev.azure.com"), Kind::Azure);
         assert_eq!(classify("acme.visualstudio.com"), Kind::Azure);
-        assert_eq!(classify("git.dpsusa.org"), Kind::Forgejo);
+        assert_eq!(classify("git.dpsusa.dev"), Kind::Forgejo);
         assert_eq!(classify("codeberg.org"), Kind::Forgejo);
     }
 

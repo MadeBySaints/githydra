@@ -101,7 +101,7 @@ mod tests {
     use super::*;
     #[test]
     fn hosts() {
-        assert_eq!(host_of("https://git.dpsusa.org/me/x.git").as_deref(), Some("git.dpsusa.org"));
+        assert_eq!(host_of("https://git.dpsusa.dev/me/x.git").as_deref(), Some("git.dpsusa.dev"));
         assert_eq!(host_of("https://user@GitHub.com/a/b").as_deref(), Some("github.com"));
         assert_eq!(host_of("git@github.com:a/b.git"), None);
     }
