@@ -4,3 +4,6 @@ target
 .env
 *.exe
 src-tauri/gen/
+
+# private infra config lives outside this repo
+server/
