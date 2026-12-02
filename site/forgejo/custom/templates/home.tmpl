@@ -1,0 +1,85 @@
+{{template "base/head" .}}
+<style>
+.gh-home { --bg:#0d0b14; --bg2:#15121f; --panel:#1c1829; --panel2:#241f35; --line:#342e4a; --line2:#463e63; --text:#ece6f7; --soft:#cfc7e2; --muted:#9a91b3; --gold:#f2c35b; --violet:#c69bff; --cyan:#5ee0ff;
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); background:
+  radial-gradient(900px 480px at 50% -80px, #2a1f4d 0%, rgba(13,11,20,0) 70%), var(--bg); padding: 0 20px 72px; }
+.gh-home * { box-sizing: border-box; }
+.gh-wrap { max-width: 1040px; margin: 0 auto; }
+.gh-hero { text-align: center; padding: 64px 0 40px; }
+.gh-hero img { width: 200px; height: 200px; object-fit: contain; filter: drop-shadow(0 8px 36px rgba(94,224,255,.22)); }
+.gh-eyebrow { display: inline-block; margin-top: 8px; font-size: 12px; letter-spacing: .22em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+.gh-eyebrow b { color: var(--gold); }
+.gh-hero h1 { font-family: Cinzel, Georgia, serif; font-size: clamp(40px, 7vw, 68px); line-height: 1.05; margin: 14px 0 0; letter-spacing: .03em; color: var(--text); }
+.gh-hero h1 span { color: var(--gold); }
+.gh-hero p.lead { max-width: 640px; margin: 18px auto 0; font-size: 19px; line-height: 1.55; color: var(--soft); }
+.gh-pills { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 18px; }
+.gh-pill { border: 1px solid var(--line2); background: rgba(36,31,53,.7); color: var(--soft); border-radius: 999px; padding: 5px 13px; font-size: 13px; font-weight: 600; }
+.gh-cta { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 30px; }
+.gh-btn, .gh-btn:hover { text-decoration: none; }
+.gh-btn { display: inline-flex; align-items: center; gap: 8px; padding: 12px 22px; border-radius: 12px; font-weight: 700; font-size: 15px; border: 1px solid var(--line2); background: var(--panel); color: var(--text) !important; transition: transform .12s, border-color .12s, background .12s; }
+.gh-btn:hover { transform: translateY(-1px); border-color: var(--violet); background: var(--panel2); }
+.gh-btn.gold { background: linear-gradient(180deg, #f6cd6e, #d9a233); color: #2a1d05 !important; border-color: #f2c35b; }
+.gh-btn.gold:hover { background: linear-gradient(180deg, #ffd884, #e2ab3b); }
+.gh-note { text-align: center; color: var(--muted); font-size: 13px; margin-top: 14px; }
+.gh-section { margin-top: 56px; }
+.gh-section h2 { font-family: Cinzel, Georgia, serif; font-size: 28px; text-align: center; margin: 0 0 6px; color: var(--text); }
+.gh-section .sub { text-align: center; color: var(--muted); margin: 0 0 26px; }
+.gh-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); }
+.gh-card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px 20px 18px; }
+.gh-card:hover { border-color: var(--line2); }
+.gh-card h3 { font-family: Cinzel, Georgia, serif; font-size: 17px; margin: 0 0 8px; color: var(--gold); letter-spacing: .02em; }
+.gh-card p { margin: 0; color: var(--soft); font-size: 14.5px; line-height: 1.55; }
+.gh-card .tags { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+.gh-card .tags span { font-size: 11.5px; color: var(--cyan); background: rgba(94,224,255,.08); border: 1px solid rgba(94,224,255,.18); border-radius: 6px; padding: 2px 8px; font-weight: 600; }
+.gh-hosts { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.gh-host { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 9px 16px; font-weight: 700; color: var(--soft); }
+.gh-foot { margin-top: 56px; padding-top: 22px; border-top: 1px solid var(--line); text-align: center; color: var(--muted); font-size: 13px; line-height: 1.7; }
+.gh-foot a { color: var(--violet); }
+.gh-foot .name { font-family: Cinzel, Georgia, serif; color: var(--gold); font-size: 15px; letter-spacing: .04em; }
+</style>
+
+<div role="main" aria-label="{{ctx.Locale.Tr "home"}}" class="page-content home gh-home">
+	<div class="gh-wrap">
+		<section class="gh-hero">
+			<img src="{{AssetUrlPrefix}}/githydra/hydra.png" alt="Githydra three-headed hydra logo" width="200" height="200">
+			<div><span class="gh-eyebrow"><b>githydra.dev</b> &nbsp;·&nbsp; a BoardHydra project</span></div>
+			<h1>Git<span>hydra</span></h1>
+			<p class="lead">A free, local-first Git client. Every feature for everyone: no accounts, no paywalls, no telemetry.</p>
+			<div class="gh-pills">
+				<span class="gh-pill">Windows</span><span class="gh-pill">Linux</span><span class="gh-pill">Free</span><span class="gh-pill">No telemetry</span>
+			</div>
+			<div class="gh-cta">
+				<a class="gh-btn gold" href="https://github.com/MadeBySaints/githydra/releases/latest" target="_blank" rel="noopener noreferrer">Download Githydra</a>
+				<a class="gh-btn" href="https://github.com/MadeBySaints/githydra" target="_blank" rel="noopener noreferrer">Source on GitHub</a>
+				{{if not .IsSigned}}<a class="gh-btn" href="{{AppSubUrl}}/user/login">Sign in to this server</a>{{else}}<a class="gh-btn" href="{{AppSubUrl}}/explore/repos">Browse repositories</a>{{end}}
+			</div>
+			<p class="gh-note">Early release. The Windows installer is not yet signed by a trusted publisher, so SmartScreen may warn.</p>
+		</section>
+
+		<section class="gh-section">
+			<h2>All the power, none of the paywall</h2>
+			<p class="sub">A fast graph, real Git underneath, and nothing locked away.</p>
+			<div class="gh-grid">
+				<div class="gh-card"><h3>The graph</h3><p>A virtualized commit graph that stays smooth on huge repositories. Hide or solo branches, drag a branch onto another to merge, rebase or push.</p><div class="tags"><span>virtualized</span><span>drag and drop</span><span>search</span></div></div>
+				<div class="gh-card"><h3>Stage like a surgeon</h3><p>Hunk and line staging, split and word-level diffs, image diffs, an in-app editor, and a three-way conflict resolver.</p><div class="tags"><span>hunks</span><span>word diff</span><span>conflicts</span></div></div>
+				<div class="gh-card"><h3>Merge with a preview</h3><p>See whether a merge or rebase is clean, and which files conflict, before you touch your working tree. Interactive rebase, cherry-pick, revert and undo.</p><div class="tags"><span>merge preview</span><span>interactive rebase</span><span>undo</span></div></div>
+				<div class="gh-card"><h3>Pull requests and issues</h3><p>Review PRs, file issues and watch CI status without leaving the app, across the hosts you already use.</p><div class="tags"><span>Launchpad</span><span>CI status</span><span>OAuth</span></div></div>
+				<div class="gh-card"><h3>Workflow tools</h3><p>Gitflow, bisect, a hooks manager, clean untracked files, commit signing, conventional-commit helper, notes, patches and snippets.</p><div class="tags"><span>gitflow</span><span>bisect</span><span>signing</span><span>hooks</span></div></div>
+				<div class="gh-card"><h3>Yours, your way</h3><p>Workspaces for groups of repos, six themes, resizable panels, worktrees, submodules and LFS. Your tokens stay in your OS keychain.</p><div class="tags"><span>workspaces</span><span>themes</span><span>worktrees</span></div></div>
+			</div>
+		</section>
+
+		<section class="gh-section">
+			<h2>Works with your host</h2>
+			<p class="sub">Any Git remote, plus first-class pull requests and issues for:</p>
+			<div class="gh-hosts"><span class="gh-host">GitHub</span><span class="gh-host">Forgejo / Gitea</span><span class="gh-host">GitLab</span><span class="gh-host">Bitbucket</span><span class="gh-host">Azure DevOps</span></div>
+		</section>
+
+		<footer class="gh-foot">
+			<div class="name">githydra.dev</div>
+			<div>This server is private and mirrors <a href="https://github.com/MadeBySaints/githydra" target="_blank" rel="noopener noreferrer">github.com/MadeBySaints/githydra</a>. Githydra shares its look with <a href="https://boardhydra.com" target="_blank" rel="noopener noreferrer">BoardHydra</a>.</div>
+		</footer>
+	</div>
+</div>
+<script>document.title = "Githydra: a free, local-first Git client";</script>
+{{template "base/footer" .}}

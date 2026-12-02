@@ -1,0 +1,67 @@
+/* Githydra theme for Forgejo: Forgejo's dark theme with BoardHydra's dark-violet + gold palette. */
+@import "./theme-forgejo-dark.css";
+
+@font-face { font-family: Cinzel; font-weight: 600 700; font-display: swap; src: url(/assets/githydra/cinzel-latin-v26.woff2) format("woff2"); }
+@font-face { font-family: Inter; font-weight: 100 900; font-display: swap; src: url(/assets/githydra/inter-latin-v20.woff2) format("woff2"); }
+
+:root {
+  --gh-bg: #0d0b14;
+  --gh-bg2: #15121f;
+  --gh-panel: #1c1829;
+  --gh-panel2: #241f35;
+  --gh-panel3: #2d2742;
+  --gh-line: #342e4a;
+  --gh-line2: #463e63;
+  --gh-text: #ece6f7;
+  --gh-soft: #cfc7e2;
+  --gh-muted: #9a91b3;
+  --gh-gold: #f2c35b;
+  --gh-violet: #c69bff;
+  --gh-cyan: #5ee0ff;
+
+  --fonts-regular: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --color-body: var(--gh-bg);
+  --color-text: var(--gh-text);
+  --color-text-light: var(--gh-soft);
+  --color-text-light-1: var(--gh-soft);
+  --color-text-light-2: var(--gh-muted);
+  --color-text-light-3: #7d7497;
+  --color-box-header: var(--gh-panel);
+  --color-box-body: var(--gh-bg2);
+  --color-box-body-highlight: var(--gh-panel);
+  --color-card: var(--gh-bg2);
+  --color-menu: var(--gh-bg2);
+  --color-nav-bg: var(--gh-bg2);
+  --color-nav-hover-bg: var(--gh-panel2);
+  --color-footer: var(--gh-bg2);
+  --color-header-wrapper: var(--gh-bg2);
+  --color-input-background: var(--gh-bg);
+  --color-input-border: var(--gh-line2);
+  --color-input-text: var(--gh-text);
+  --color-secondary: var(--gh-line);
+  --color-secondary-dark-1: var(--gh-line2);
+  --color-secondary-alpha-50: #342e4a80;
+  --color-hover: #c69bff14;
+  --color-active: #c69bff22;
+  --color-shadow: #00000066;
+  --color-primary: var(--gh-violet);
+  --color-primary-contrast: #160f26;
+  --color-primary-dark-1: #b88af5;
+  --color-primary-dark-2: #a977ec;
+  --color-primary-light-1: #d3b0ff;
+  --color-primary-light-2: #dcc1ff;
+  --color-primary-alpha-10: #c69bff1a;
+  --color-primary-alpha-20: #c69bff33;
+  --color-primary-alpha-40: #c69bff66;
+  --color-primary-hover: #b88af5;
+  --color-primary-active: #a977ec;
+  --color-accent: var(--gh-gold);
+}
+
+body, .ui.menu, .page-content { font-family: var(--fonts-regular); }
+h1, h2, h3, #navbar .item.brand-name { font-family: Cinzel, Georgia, serif; letter-spacing: .02em; }
+#navbar { border-bottom: 1px solid var(--gh-line); }
+.page-footer { border-top: 1px solid var(--gh-line); }
+a { text-decoration: none; }
+.ui.primary.button, .ui.primary.buttons .button { background: var(--gh-violet); color: #160f26; }
