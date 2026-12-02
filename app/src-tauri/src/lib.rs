@@ -1,7 +1,10 @@
 //! Gitstar backend. Local repo work uses libgit2 (`git2`, no network features);
 //! clone/fetch/push will shell out to the system `git` so credentials, SSH keys and proxies just work.
 
+mod cli;
 mod graph;
+mod ops;
+mod provider;
 
 use git2::{BranchType, DiffFormat, DiffOptions, ErrorCode, Repository, Status, StatusOptions};
 use serde::Serialize;
@@ -34,6 +37,7 @@ struct RepoInfo {
     remotes: Vec<String>,
     tags: Vec<String>,
     stashes: Vec<String>,
+    state: &'static str,
 }
 
 #[derive(Serialize)]
@@ -43,7 +47,7 @@ struct FileChange {
     unstaged: Option<char>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn open_repo(path: String) -> Res<RepoInfo> {
     let mut repo = open(&path)?;
     let workdir = repo.workdir().unwrap_or(repo.path()).to_path_buf();
@@ -96,15 +100,23 @@ fn open_repo(path: String) -> Res<RepoInfo> {
         true
     })
     .map_err(e)?;
-    Ok(RepoInfo { path, name, head, detached, local, remotes, tags, stashes })
+    use git2::RepositoryState::*;
+    let state = match repo.state() {
+        Clean => "none",
+        Merge => "merge",
+        CherryPick | CherryPickSequence => "cherry-pick",
+        Revert | RevertSequence => "revert",
+        _ => "rebase",
+    };
+    Ok(RepoInfo { path, name, head, detached, local, remotes, tags, stashes, state })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn commit_log(path: String, limit: usize) -> Res<Vec<graph::CommitRow>> {
     graph::log(&open(&path)?, limit.min(20_000))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn status(path: String) -> Res<Vec<FileChange>> {
     let repo = open(&path)?;
     let mut o = StatusOptions::new();
@@ -142,7 +154,7 @@ fn status(path: String) -> Res<Vec<FileChange>> {
     Ok(out)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn stage(path: String, files: Vec<String>) -> Res<()> {
     let repo = open(&path)?;
     let work = repo.workdir().ok_or("bare repository")?.to_path_buf();
@@ -157,7 +169,7 @@ fn stage(path: String, files: Vec<String>) -> Res<()> {
     idx.write().map_err(e)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn unstage(path: String, files: Vec<String>) -> Res<()> {
     let repo = open(&path)?;
     match repo.head().and_then(|h| h.peel_to_commit()) {
@@ -172,7 +184,7 @@ fn unstage(path: String, files: Vec<String>) -> Res<()> {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn commit(path: String, message: String) -> Res<String> {
     if message.trim().is_empty() {
         return Err("Commit message is empty".into());
@@ -194,7 +206,7 @@ fn commit(path: String, message: String) -> Res<String> {
     Ok(id.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn diff_file(path: String, file: String, staged: bool) -> Res<String> {
     let repo = open(&path)?;
     let mut o = DiffOptions::new();
@@ -221,7 +233,18 @@ fn diff_file(path: String, file: String, staged: bool) -> Res<String> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![open_repo, commit_log, status, stage, unstage, commit, diff_file])
+        .invoke_handler(tauri::generate_handler![
+            open_repo, commit_log, status, stage, unstage, commit, diff_file,
+            ops::checkout, ops::create_branch, ops::delete_branch, ops::rename_branch, ops::merge, ops::rebase,
+            ops::rebase_interactive, ops::op_continue, ops::op_abort, ops::op_skip, ops::cherry_pick, ops::revert_commit,
+            ops::reset, ops::stash_push, ops::stash_apply, ops::stash_drop, ops::tag_create, ops::tag_delete,
+            ops::fetch, ops::pull, ops::push, ops::clone_repo, ops::init_repo, ops::remote_add, ops::remote_remove,
+            ops::discard, ops::amend, ops::apply_patch, ops::read_file, ops::write_resolution, ops::resolve_side,
+            ops::commit_detail, ops::commit_file_diff, ops::blame, ops::file_history, ops::reflog,
+            ops::submodules, ops::submodule_update, ops::worktrees, ops::worktree_add, ops::worktree_remove,
+            ops::lfs_files, ops::lfs_track, ops::terminal_run,
+            provider::token_set, provider::token_has, provider::token_delete, provider::list_repos
+        ])
         .run(tauri::generate_context!())
         .expect("error while running Gitstar");
 }
