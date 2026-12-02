@@ -29,6 +29,29 @@ pub fn commit_log_page(path: String, skip: usize, limit: usize, hidden: Vec<Stri
     crate::graph::log_page(&open(&path)?, skip, limit.min(5_000), &set, only_current, pinned.as_deref())
 }
 
+#[derive(Serialize)]
+pub struct CommitStat {
+    pub sha: String,
+    pub files: usize,
+    pub additions: usize,
+    pub deletions: usize,
+}
+
+/// Change size of each commit against its first parent, for the graph's "Changes" column.
+#[tauri::command(async)]
+pub fn commit_stats(path: String, shas: Vec<String>) -> Res<Vec<CommitStat>> {
+    let repo = open(&path)?;
+    let mut out = vec![];
+    for sha in shas.into_iter().take(200) {
+        let Ok(c) = git2::Oid::from_str(&sha).and_then(|id| repo.find_commit(id)) else { continue };
+        let old = c.parents().next().and_then(|p| p.tree().ok());
+        let diff = repo.diff_tree_to_tree(old.as_ref(), Some(&c.tree().map_err(e)?), None).map_err(e)?;
+        let s = diff.stats().map_err(e)?;
+        out.push(CommitStat { sha, files: s.files_changed(), additions: s.insertions(), deletions: s.deletions() });
+    }
+    Ok(out)
+}
+
 // ---------- merge preview ----------
 
 #[derive(Serialize, Debug, PartialEq, Default)]
@@ -280,6 +303,18 @@ pub fn write_text_file(path: String, file: String, content: String, stage: bool)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stats_per_commit() {
+        let (p, dir) = crate::history::tests::init("stats");
+        let a = crate::history::tests::commit_file(&p, &dir, "a.txt", "1\n2\n", "a");
+        let b = crate::history::tests::commit_file(&p, &dir, "a.txt", "1\n3\n4\n", "b");
+        let s = commit_stats(p, vec![b, a, "nonsense".into()]).unwrap();
+        assert_eq!(s.len(), 2);
+        assert_eq!((s[0].files, s[0].additions, s[0].deletions), (1, 2, 1));
+        assert_eq!((s[1].additions, s[1].deletions), (2, 0), "root commit");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn parses_clean() {

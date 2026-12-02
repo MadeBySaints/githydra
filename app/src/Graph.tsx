@@ -6,6 +6,8 @@ import { IssueChips } from './TrackerIssues'
 import { Avatar } from './Avatar'
 import { GraphCell, useRowHeight, WipCell } from './GraphCell'
 import { RefLabels } from './RefLabels'
+import { StatCell } from './StatCell'
+import { useStats, type LoadStats } from './useStats'
 import { laneColor, laneX, PAD } from './graphshape'
 
 const MIN_GRAPH_W = 60 // fits the "GRAPH" column header
@@ -44,14 +46,15 @@ function WipRow({ wip, gw, h }: { wip: Wip; gw: number; h: number }) {
     <div className="commit-row wip" style={lane(wip.lane)} onClick={wip.onClick} title="Show the changes">
       <span />
       {gw > 0 ? <WipCell lane={wip.lane} linked={wip.linked} width={gw} height={h} /> : <span />}
-      <span className="msg">Uncommitted changes · {parts.join(', ')}</span><span /><span className="when">now</span>
+      <span className="msg">Uncommitted changes · {parts.join(', ')}</span><span className="author" /><span className="stat-cell" /><span className="sha" /><span className="when">now</span>
     </div>
   )
 }
 
 /** Windowed commit list: only rows near the viewport are in the DOM, so huge histories stay smooth. Scrolls inside the nearest `.graph`. */
-export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeedMore, dragRow, dropRef, wip }: {
+export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeedMore, dragRow, dropRef, wip, loadStats }: {
   rows: CommitRow[]; gw: number; selected: string | null
+  loadStats?: LoadStats
   picked?: string[]
   wip?: Wip | null
   onSelect: (id: string, e: React.MouseEvent) => void; onMenu: (e: React.MouseEvent, r: CommitRow) => void
@@ -88,6 +91,7 @@ export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeed
 
   const end = Math.min(win.end, rows.length)
   const start = Math.min(win.start, end)
+  const stats = useStats(rows.slice(start, end).map(r => r.id), loadStats)
   return (<>
     {wip && <WipRow wip={wip} gw={gw} h={h} />}
     <div ref={box} className="vx-list">
@@ -96,8 +100,11 @@ export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeed
         <div key={r.id} style={lane(r.lane)} className={'commit-row' + (r.to_parents.length > 1 ? ' merge' : '') + ((picked?.length ? picked.includes(r.id) : r.id === selected) ? ' selected' : '')} onMouseDown={e => { if (e.shiftKey) e.preventDefault() }} onClick={e => onSelect(r.id, e)} onContextMenu={e => onMenu(e, r)} {...dragRow?.(r)}>
           <RefLabels refs={r.refs} dropRef={dropRef} />
           {gw > 0 ? <GraphCell row={r} width={gw} height={h} /> : <span />}
-          <span className="msg" title={r.summary}>{r.summary}<IssueChips text={r.summary} /></span>
-          <span className="author"><Avatar name={r.author} />{r.author}</span><span className="when">{ago(r.time)}</span>
+          <span className="msg" title={r.body ? `${r.summary}\n\n${r.body}` : r.summary}>{r.summary}<IssueChips text={r.summary} />{r.body && <span className="msg-body">{r.body}</span>}</span>
+          <span className="author"><Avatar name={r.author} />{r.author}</span>
+          <StatCell s={stats.get(r.id)} />
+          <code className="sha">{r.short}</code>
+          <span className="when" title={new Date(r.time * 1000).toLocaleString()}>{ago(r.time)}</span>
         </div>
       ))}
       <div style={{ height: Math.max(0, rows.length - end) * h }} />

@@ -109,7 +109,7 @@ pub(crate) fn rows(out: &str) -> Vec<CommitRow> {
             let author = p.next()?.to_string();
             let time = p.next()?.parse().ok()?;
             let summary = p.next().unwrap_or("").to_string();
-            Some(CommitRow { short: id[..7].to_string(), id, summary, author, time, refs: vec![], lane: 0, pass: vec![], merge_in: vec![], from_above: false, to_parents: vec![] })
+            Some(CommitRow { short: id[..7].to_string(), id, summary, body: String::new(), author, time, refs: vec![], lane: 0, pass: vec![], merge_in: vec![], from_above: false, to_parents: vec![] })
         })
         .collect()
 }

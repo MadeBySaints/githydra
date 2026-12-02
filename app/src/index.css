@@ -374,3 +374,24 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--gold2); }
 .ref-pop { display: none; position: absolute; top: 100%; left: 0; z-index: 6; flex-direction: column; gap: 4px; padding: 6px; min-width: max-content; background: var(--panel2); border: 1px solid var(--line2); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
 .ref-more:hover .ref-pop { display: flex; }
 .ref-line { flex: 1; min-width: 0; height: 1.5px; margin-right: -8px; background: var(--lc); opacity: .55; }
+
+/* Graph columns. Less important ones drop out as the panel narrows. */
+.graph { container: graph / inline-size; }
+.graph-head, .commit-row:not(.hist) { grid-template-columns: 210px auto minmax(160px, 1fr) 140px 88px 62px 70px; }
+.msg-body { margin-left: 10px; color: var(--faint); font-size: 12px; }
+.sha { color: var(--faint); font-size: 11.5px; }
+.stat-cell { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); }
+.stat-cell b { min-width: 18px; text-align: right; font-weight: 700; }
+.stat-bar { display: inline-flex; gap: 1px; }
+.stat-bar i { display: block; height: 7px; border-radius: 2px; }
+.stat-bar .p { background: var(--lane-3); box-shadow: 0 0 5px var(--lane-3); }
+.stat-bar .n { background: var(--lane-0); box-shadow: 0 0 5px var(--lane-0); }
+@container graph (max-width: 940px) {
+  .graph-head, .commit-row:not(.hist) { grid-template-columns: 180px auto minmax(120px, 1fr) 26px 88px 70px; }
+  .commit-row:not(.hist) .sha, .graph-head .sha { display: none; }
+  .commit-row:not(.hist) .author, .graph-head .author { font-size: 0; white-space: nowrap; overflow: hidden; }
+}
+@container graph (max-width: 680px) {
+  .graph-head, .commit-row:not(.hist) { grid-template-columns: 130px auto minmax(100px, 1fr) 26px 60px; }
+  .commit-row:not(.hist) .stat-cell, .graph-head .stat-cell { display: none; }
+}
