@@ -5,6 +5,7 @@ import { windowRange, type Win } from './vxlogic'
 import { IssueChips } from './TrackerIssues'
 import { Avatar } from './Avatar'
 import { GraphCell, useRowHeight, WipCell } from './GraphCell'
+import { RefLabels } from './RefLabels'
 import { laneColor, laneX, PAD } from './graphshape'
 
 const MIN_GRAPH_W = 60 // fits the "GRAPH" column header
@@ -93,7 +94,7 @@ export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeed
       <div style={{ height: start * h }} />
       {rows.slice(start, end).map(r => (
         <div key={r.id} style={lane(r.lane)} className={'commit-row' + (r.to_parents.length > 1 ? ' merge' : '') + ((picked?.length ? picked.includes(r.id) : r.id === selected) ? ' selected' : '')} onMouseDown={e => { if (e.shiftKey) e.preventDefault() }} onClick={e => onSelect(r.id, e)} onContextMenu={e => onMenu(e, r)} {...dragRow?.(r)}>
-          <span className="refs">{r.refs.map(x => <span key={x.kind + x.name} className={'badge ' + x.kind + (x.head ? ' head' : '')} {...(x.kind !== 'tag' ? dropRef?.(x) : {})}>{x.name}</span>)}</span>
+          <RefLabels refs={r.refs} dropRef={dropRef} />
           {gw > 0 ? <GraphCell row={r} width={gw} height={h} /> : <span />}
           <span className="msg" title={r.summary}>{r.summary}<IssueChips text={r.summary} /></span>
           <span className="author"><Avatar name={r.author} />{r.author}</span><span className="when">{ago(r.time)}</span>
