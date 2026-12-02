@@ -7,3 +7,9 @@ src-tauri/gen/
 
 # private infra config lives outside this repo
 server/
+
+# internal documents for AI agents (kept locally, not published)
+AGENTS.md
+INDEX.md
+WIKI.md
+CLAUDE.md
