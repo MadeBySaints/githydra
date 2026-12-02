@@ -8,6 +8,7 @@ import { rm, splitRemoteRef, type Remote } from './api_remotes'
 import { RemotesDialog } from './Remotes'
 import { useLive } from './useLive'
 import { SearchBox, type Found } from './Search'
+import { CompareView, type CompareSide } from './Compare'
 import { MergePreview } from './MergePreview'
 import { Palette, type PaletteItem } from './Palette'
 import { RebaseDialog } from './Rebase'
@@ -28,6 +29,7 @@ type Center =
   | { kind: 'conflict'; file: string; source: string }
   | { kind: 'blame'; file: string; lines: BlameLine[] }
   | { kind: 'history'; file: string; entries: HistoryEntry[] }
+  | { kind: 'compare'; a: CompareSide; b: CompareSide }
 
 export function RepoView({ path }: { path: string }) {
   const { ask, confirm, menu, toast } = useUi()
@@ -44,6 +46,7 @@ export function RepoView({ path }: { path: string }) {
   const [tab, setTab] = useState<'changes' | 'commit'>('changes')
   const [query, setQuery] = useState('')
   const [found, setFound] = useState<Found | null>(null)
+  const [marked, setMarked] = useState<CompareSide | null>(null)
   const [searchAll, setSearchAll] = useState(false)
   const [msg, setMsg] = useState('')
   const [amendOn, setAmendOn] = useState(false)
@@ -192,6 +195,12 @@ export function RepoView({ path }: { path: string }) {
     setRebase({ base: sha, commits })
   }
 
+  const compareWith = (a: CompareSide, b: CompareSide) => setCenter({ kind: 'compare', a, b })
+  const compareItems = (side: CompareSide): MenuItem[] => [
+    ...(info?.head === side.rev ? [] : [{ label: `Compare with ${info?.head ?? 'HEAD'}`, run: () => compareWith({ rev: info?.head && !info.detached ? info.head : 'HEAD', label: info?.head ?? 'HEAD' }, side) }]),
+    ...(marked && marked.rev !== side.rev ? [{ label: `Compare with ${marked.label}`, run: () => compareWith(marked, side) }] : []),
+    { label: 'Select for compare', run: () => { setMarked(side); toast(`Selected ${side.label}. Right-click another commit or branch to compare.`) } },
+  ]
   const commitMenu = (e: React.MouseEvent, r: CommitRow) => menu(e, [
     { label: 'Checkout (detached)', run: () => act(`Checkout ${r.short}`, () => api.checkout(path, r.id)) },
     { label: 'Create branch here…', run: () => newBranch(r.id) },
@@ -205,6 +214,8 @@ export function RepoView({ path }: { path: string }) {
     { label: 'Reset here (mixed)', run: () => act(`Reset mixed ${r.short}`, () => api.reset(path, r.id, 'mixed')) },
     { label: 'Reset here (hard)…', danger: true, run: async () => { if (await confirm(`Hard reset to ${r.short}? Uncommitted work is lost.`, 'Hard reset')) act(`Reset hard ${r.short}`, () => api.reset(path, r.id, 'hard')) } },
     'sep',
+    ...compareItems({ rev: r.id, label: r.short }),
+    'sep',
     { label: 'Copy SHA', run: () => { navigator.clipboard.writeText(r.id); toast('Copied ' + r.short) } },
   ])
   const branchMenu = (e: React.MouseEvent, name: string, isCurrent: boolean, remote = false) => menu(e, [
@@ -215,6 +226,7 @@ export function RepoView({ path }: { path: string }) {
       { label: `Rebase ${info?.head ?? 'current'} onto this`, run: () => act(`Rebase onto ${name}`, () => api.rebase(path, name)) },
     ]),
     { label: 'Create branch from here…', run: () => newBranch(name) },
+    ...compareItems({ rev: name, label: name }),
     { label: 'Show only this in graph', run: () => gv.solo(visKey(remote ? 'remote' : 'branch', name), allKeys) },
     ...(remote ? remoteBranchItems(name) : upstreamItems(name)),
     ...(remote ? [] : ['sep' as const,
@@ -393,6 +405,7 @@ export function RepoView({ path }: { path: string }) {
             {center.lines.map((l, i) => <div key={i} className="blame-row" onClick={() => selectCommit(l.sha)}><code>{l.sha.slice(0, 7)}</code><span className="author">{l.author}</span><span className="when">{ago(l.time)}</span><pre>{l.text || ' '}</pre></div>)}</div>}
           {center.kind === 'history' && <div className="diff"><div className="diff-head"><b>History · {center.file}</b><button className="tab" style={{ marginLeft: 'auto' }} onClick={() => setCenter({ kind: 'graph' })}>Close ×</button></div>
             {center.entries.map(h => <div key={h.sha} className="commit-row hist" onClick={() => { selectCommit(h.sha); openCommitDiff(h.sha, center.file) }}><code>{h.sha.slice(0, 7)}</code><span className="msg">{h.summary}</span><span className="author">{h.author}</span><span className="when">{ago(h.time)}</span></div>)}</div>}
+          {center.kind === 'compare' && <CompareView key={center.a.rev + center.b.rev} path={path} a={center.a} b={center.b} onSelect={selectCommit} onClose={() => setCenter({ kind: 'graph' })} />}
           {center.kind === 'graph' && <>
             {found && <div className="found-bar">{found.label}<button className="link" onClick={() => { setFound(null); setQuery('') }}>Clear</button></div>}
             <div className="graph-head"><span>Branch / Tag</span><span style={{ width: gw }}>{gw > 0 && 'Graph'}</span><span>Message</span><span>Author</span><span>When</span></div>
