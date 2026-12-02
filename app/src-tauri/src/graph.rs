@@ -1,0 +1,176 @@
+//! Commit log with lane assignment for drawing the graph.
+//!
+//! Walk commits newest-first (topological). `lanes[i]` holds the commit id that lane i is waiting for.
+//! A commit takes the first lane waiting for it (else a free one); every other lane waiting for it merges in.
+//! Its first parent continues in the same lane, other parents get a lane (existing or new).
+
+use git2::{Oid, Repository, Sort};
+use serde::Serialize;
+use std::collections::HashMap;
+
+#[derive(Serialize, Clone)]
+pub struct RefLabel {
+    pub name: String,
+    pub kind: &'static str, // branch | remote | tag
+    pub head: bool,
+}
+
+#[derive(Serialize)]
+pub struct CommitRow {
+    pub id: String,
+    pub short: String,
+    pub summary: String,
+    pub author: String,
+    pub time: i64,
+    pub refs: Vec<RefLabel>,
+    pub lane: usize,
+    /// lanes passing straight through this row (not this commit)
+    pub pass: Vec<usize>,
+    /// other lanes that end at this commit (merge from above)
+    pub merge_in: Vec<usize>,
+    /// true when a line arrives from above into this commit's lane
+    pub from_above: bool,
+    /// lanes (row below) that this commit's parents continue in
+    pub to_parents: Vec<usize>,
+}
+
+pub fn log(repo: &Repository, limit: usize) -> Result<Vec<CommitRow>, String> {
+    let e = |x: git2::Error| x.to_string();
+    let mut refs: HashMap<Oid, Vec<RefLabel>> = HashMap::new();
+    let head_name = repo.head().ok().and_then(|h| h.name().map(String::from));
+    for r in repo.references().map_err(e)?.flatten() {
+        let Some(full) = r.name().map(String::from) else { continue };
+        let kind = if full.starts_with("refs/heads/") {
+            "branch"
+        } else if full.starts_with("refs/remotes/") {
+            "remote"
+        } else if full.starts_with("refs/tags/") {
+            "tag"
+        } else {
+            continue;
+        };
+        if full.ends_with("/HEAD") {
+            continue;
+        }
+        if let Ok(c) = r.peel_to_commit() {
+            refs.entry(c.id()).or_default().push(RefLabel {
+                name: r.shorthand().unwrap_or(&full).to_string(),
+                kind,
+                head: head_name.as_deref() == Some(full.as_str()),
+            });
+        }
+    }
+
+    let mut walk = repo.revwalk().map_err(e)?;
+    walk.set_sorting(Sort::TOPOLOGICAL | Sort::TIME).map_err(e)?;
+    for glob in ["refs/heads/*", "refs/remotes/*", "refs/tags/*"] {
+        let _ = walk.push_glob(glob);
+    }
+    if repo.head_detached().unwrap_or(false) {
+        let _ = walk.push_head();
+    }
+
+    let mut lanes: Vec<Option<Oid>> = vec![];
+    let mut rows = Vec::new();
+    for oid in walk.take(limit) {
+        let oid = oid.map_err(e)?;
+        let c = repo.find_commit(oid).map_err(e)?;
+
+        let waiting: Vec<usize> = lanes.iter().enumerate().filter(|(_, l)| **l == Some(oid)).map(|(i, _)| i).collect();
+        let from_above = !waiting.is_empty();
+        let lane = match waiting.first() {
+            Some(&i) => i,
+            None => free_lane(&mut lanes),
+        };
+        let merge_in: Vec<usize> = waiting.iter().copied().filter(|&i| i != lane).collect();
+        let pass: Vec<usize> = lanes
+            .iter()
+            .enumerate()
+            .filter(|(i, l)| l.is_some() && *i != lane && !merge_in.contains(i))
+            .map(|(i, _)| i)
+            .collect();
+        for &i in &waiting {
+            lanes[i] = None;
+        }
+
+        let mut to_parents = vec![];
+        for (n, p) in c.parent_ids().enumerate() {
+            if n == 0 {
+                lanes[lane] = Some(p);
+                to_parents.push(lane);
+            } else if let Some(i) = lanes.iter().position(|l| *l == Some(p)) {
+                to_parents.push(i);
+            } else {
+                let i = free_lane(&mut lanes);
+                lanes[i] = Some(p);
+                to_parents.push(i);
+            }
+        }
+        while matches!(lanes.last(), Some(None)) {
+            lanes.pop();
+        }
+
+        let sig = c.author();
+        rows.push(CommitRow {
+            id: oid.to_string(),
+            short: oid.to_string()[..7].to_string(),
+            summary: c.summary().unwrap_or("").to_string(),
+            author: sig.name().unwrap_or("?").to_string(),
+            time: c.time().seconds(),
+            refs: refs.remove(&oid).unwrap_or_default(),
+            lane,
+            pass,
+            merge_in,
+            from_above,
+            to_parents,
+        });
+    }
+    Ok(rows)
+}
+
+fn free_lane(lanes: &mut Vec<Option<Oid>>) -> usize {
+    match lanes.iter().position(|l| l.is_none()) {
+        Some(i) => i,
+        None => {
+            lanes.push(None);
+            lanes.len() - 1
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use git2::Signature;
+
+    fn commit(repo: &Repository, msg: &str, parents: &[&git2::Commit], update: Option<&str>) -> Oid {
+        let sig = Signature::now("T", "t@t").unwrap();
+        let tree = repo.find_tree(repo.treebuilder(None).unwrap().write().unwrap()).unwrap();
+        repo.commit(update, &sig, &sig, msg, &tree, parents).unwrap()
+    }
+
+    #[test]
+    fn linear_then_branch_and_merge() {
+        let dir = std::env::temp_dir().join(format!("gitstar-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let repo = Repository::init(&dir).unwrap();
+        let a = commit(&repo, "a", &[], Some("refs/heads/main"));
+        let ca = repo.find_commit(a).unwrap();
+        let b = commit(&repo, "b", &[&ca], Some("refs/heads/main"));
+        let cb = repo.find_commit(b).unwrap();
+        let f = commit(&repo, "feature", &[&ca], Some("refs/heads/feature"));
+        let cf = repo.find_commit(f).unwrap();
+        let m = commit(&repo, "merge", &[&cb, &cf], Some("refs/heads/main"));
+        repo.set_head("refs/heads/main").unwrap();
+
+        let rows = log(&repo, 100).unwrap();
+        assert_eq!(rows.len(), 4);
+        let by = |s: &str| rows.iter().find(|r| r.summary == s).unwrap();
+        assert_eq!(by("merge").id, m.to_string());
+        assert_eq!(by("merge").to_parents.len(), 2, "merge has two parents");
+        assert_ne!(by("b").lane, by("feature").lane, "parallel branches use different lanes");
+        assert_eq!(by("a").merge_in.len() + usize::from(by("a").from_above), 2, "both lanes converge at a");
+        assert!(by("merge").refs.iter().any(|r| r.name == "main" && r.head));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

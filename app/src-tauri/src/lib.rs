@@ -1,0 +1,270 @@
+//! Gitstar backend. Local repo work uses libgit2 (`git2`, no network features);
+//! clone/fetch/push will shell out to the system `git` so credentials, SSH keys and proxies just work.
+
+mod graph;
+
+use git2::{BranchType, DiffFormat, DiffOptions, ErrorCode, Repository, Status, StatusOptions};
+use serde::Serialize;
+use std::path::Path;
+
+type Res<T> = Result<T, String>;
+fn e<E: std::fmt::Display>(err: E) -> String {
+    err.to_string()
+}
+fn open(path: &str) -> Res<Repository> {
+    Repository::open(path).map_err(|x| format!("Not a git repository: {path} ({x})"))
+}
+
+#[derive(Serialize)]
+struct Branch {
+    name: String,
+    current: bool,
+    upstream: Option<String>,
+    ahead: usize,
+    behind: usize,
+}
+
+#[derive(Serialize)]
+struct RepoInfo {
+    path: String,
+    name: String,
+    head: Option<String>,
+    detached: bool,
+    local: Vec<Branch>,
+    remotes: Vec<String>,
+    tags: Vec<String>,
+    stashes: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct FileChange {
+    path: String,
+    staged: Option<char>,
+    unstaged: Option<char>,
+}
+
+#[tauri::command]
+fn open_repo(path: String) -> Res<RepoInfo> {
+    let mut repo = open(&path)?;
+    let workdir = repo.workdir().unwrap_or(repo.path()).to_path_buf();
+    let name = workdir
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| path.clone());
+    let (head, detached) = match repo.head() {
+        Ok(h) => (h.shorthand().map(String::from), repo.head_detached().unwrap_or(false)),
+        Err(x) if x.code() == ErrorCode::UnbornBranch => {
+            let r = repo.find_reference("HEAD").map_err(e)?;
+            (r.symbolic_target().map(|t| t.trim_start_matches("refs/heads/").to_string()), false)
+        }
+        Err(x) => return Err(e(x)),
+    };
+    let mut local = vec![];
+    for b in repo.branches(Some(BranchType::Local)).map_err(e)? {
+        let (b, _) = b.map_err(e)?;
+        let name = b.name().map_err(e)?.unwrap_or("?").to_string();
+        let up = b.upstream().ok();
+        let (ahead, behind) = match (&up, b.get().target()) {
+            (Some(u), Some(l)) => u
+                .get()
+                .target()
+                .and_then(|r| repo.graph_ahead_behind(l, r).ok())
+                .unwrap_or((0, 0)),
+            _ => (0, 0),
+        };
+        local.push(Branch {
+            current: b.is_head(),
+            upstream: up.and_then(|u| u.name().ok().flatten().map(String::from)),
+            name,
+            ahead,
+            behind,
+        });
+    }
+    let mut remotes = vec![];
+    for b in repo.branches(Some(BranchType::Remote)).map_err(e)? {
+        let (b, _) = b.map_err(e)?;
+        if let Some(n) = b.name().map_err(e)? {
+            if !n.ends_with("/HEAD") {
+                remotes.push(n.to_string());
+            }
+        }
+    }
+    let tags = repo.tag_names(None).map_err(e)?.iter().flatten().map(String::from).collect();
+    let mut stashes = vec![];
+    repo.stash_foreach(|_, msg, _| {
+        stashes.push(msg.to_string());
+        true
+    })
+    .map_err(e)?;
+    Ok(RepoInfo { path, name, head, detached, local, remotes, tags, stashes })
+}
+
+#[tauri::command]
+fn commit_log(path: String, limit: usize) -> Res<Vec<graph::CommitRow>> {
+    graph::log(&open(&path)?, limit.min(20_000))
+}
+
+#[tauri::command]
+fn status(path: String) -> Res<Vec<FileChange>> {
+    let repo = open(&path)?;
+    let mut o = StatusOptions::new();
+    o.include_untracked(true).recurse_untracked_dirs(true).renames_head_to_index(false);
+    let st = repo.statuses(Some(&mut o)).map_err(e)?;
+    let mut out = vec![];
+    for s in st.iter() {
+        let f = s.status();
+        let staged = if f.contains(Status::INDEX_NEW) {
+            Some('A')
+        } else if f.contains(Status::INDEX_MODIFIED) || f.contains(Status::INDEX_TYPECHANGE) {
+            Some('M')
+        } else if f.contains(Status::INDEX_DELETED) {
+            Some('D')
+        } else if f.contains(Status::INDEX_RENAMED) {
+            Some('R')
+        } else {
+            None
+        };
+        let unstaged = if f.contains(Status::WT_NEW) {
+            Some('A')
+        } else if f.contains(Status::WT_MODIFIED) || f.contains(Status::WT_TYPECHANGE) {
+            Some('M')
+        } else if f.contains(Status::WT_DELETED) {
+            Some('D')
+        } else if f.contains(Status::CONFLICTED) {
+            Some('!')
+        } else {
+            None
+        };
+        if staged.is_some() || unstaged.is_some() {
+            out.push(FileChange { path: s.path().unwrap_or("?").to_string(), staged, unstaged });
+        }
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+fn stage(path: String, files: Vec<String>) -> Res<()> {
+    let repo = open(&path)?;
+    let work = repo.workdir().ok_or("bare repository")?.to_path_buf();
+    let mut idx = repo.index().map_err(e)?;
+    for f in files {
+        if work.join(&f).exists() {
+            idx.add_path(Path::new(&f)).map_err(e)?;
+        } else {
+            idx.remove_path(Path::new(&f)).map_err(e)?;
+        }
+    }
+    idx.write().map_err(e)
+}
+
+#[tauri::command]
+fn unstage(path: String, files: Vec<String>) -> Res<()> {
+    let repo = open(&path)?;
+    match repo.head().and_then(|h| h.peel_to_commit()) {
+        Ok(c) => repo.reset_default(Some(c.as_object()), files.iter()).map_err(e),
+        Err(_) => {
+            let mut idx = repo.index().map_err(e)?;
+            for f in files {
+                idx.remove_path(Path::new(&f)).map_err(e)?;
+            }
+            idx.write().map_err(e)
+        }
+    }
+}
+
+#[tauri::command]
+fn commit(path: String, message: String) -> Res<String> {
+    if message.trim().is_empty() {
+        return Err("Commit message is empty".into());
+    }
+    let repo = open(&path)?;
+    let sig = repo.signature().map_err(|_| "Set user.name and user.email first (git config)".to_string())?;
+    let mut idx = repo.index().map_err(e)?;
+    let tree = repo.find_tree(idx.write_tree().map_err(e)?).map_err(e)?;
+    let parent = repo.head().ok().and_then(|h| h.peel_to_commit().ok());
+    if let Some(p) = &parent {
+        if p.tree_id() == tree.id() {
+            return Err("Nothing staged to commit".into());
+        }
+    } else if tree.is_empty() {
+        return Err("Nothing staged to commit".into());
+    }
+    let parents: Vec<&git2::Commit> = parent.iter().collect();
+    let id = repo.commit(Some("HEAD"), &sig, &sig, &message, &tree, &parents).map_err(e)?;
+    Ok(id.to_string())
+}
+
+#[tauri::command]
+fn diff_file(path: String, file: String, staged: bool) -> Res<String> {
+    let repo = open(&path)?;
+    let mut o = DiffOptions::new();
+    o.pathspec(&file).include_untracked(true).show_untracked_content(true);
+    let diff = if staged {
+        let tree = repo.head().ok().and_then(|h| h.peel_to_tree().ok());
+        repo.diff_tree_to_index(tree.as_ref(), None, Some(&mut o)).map_err(e)?
+    } else {
+        repo.diff_index_to_workdir(None, Some(&mut o)).map_err(e)?
+    };
+    let mut out = String::new();
+    diff.print(DiffFormat::Patch, |_, _, l| {
+        if matches!(l.origin(), '+' | '-' | ' ') {
+            out.push(l.origin());
+        }
+        out.push_str(&String::from_utf8_lossy(l.content()));
+        true
+    })
+    .map_err(e)?;
+    Ok(out)
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![open_repo, commit_log, status, stage, unstage, commit, diff_file])
+        .run(tauri::generate_context!())
+        .expect("error while running Gitstar");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stage_commit_diff_roundtrip() {
+        let dir = std::env::temp_dir().join(format!("gitstar-rt-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let repo = Repository::init(&dir).unwrap();
+        repo.config().unwrap().set_str("user.name", "T").unwrap();
+        repo.config().unwrap().set_str("user.email", "t@t").unwrap();
+        let p = dir.to_string_lossy().to_string();
+
+        std::fs::write(dir.join("a.txt"), "one\n").unwrap();
+        let st = status(p.clone()).unwrap();
+        assert_eq!((st[0].staged, st[0].unstaged), (None, Some('A')), "untracked shows as unstaged add");
+        assert!(commit(p.clone(), "x".into()).is_err(), "nothing staged");
+
+        stage(p.clone(), vec!["a.txt".into()]).unwrap();
+        assert_eq!(status(p.clone()).unwrap()[0].staged, Some('A'));
+        unstage(p.clone(), vec!["a.txt".into()]).unwrap();
+        assert_eq!(status(p.clone()).unwrap()[0].staged, None);
+        stage(p.clone(), vec!["a.txt".into()]).unwrap();
+        commit(p.clone(), "first".into()).unwrap();
+        assert!(status(p.clone()).unwrap().is_empty());
+
+        std::fs::write(dir.join("a.txt"), "one\ntwo\n").unwrap();
+        let d = diff_file(p.clone(), "a.txt".into(), false).unwrap();
+        assert!(d.contains("+two"), "diff shows added line: {d}");
+        stage(p.clone(), vec!["a.txt".into()]).unwrap();
+        assert!(diff_file(p.clone(), "a.txt".into(), true).unwrap().contains("+two"));
+        commit(p.clone(), "second".into()).unwrap();
+
+        let info = open_repo(p.clone()).unwrap();
+        assert_eq!(info.local.len(), 1);
+        assert_eq!(commit_log(p.clone(), 10).unwrap().len(), 2);
+        std::fs::remove_file(dir.join("a.txt")).unwrap();
+        assert_eq!(status(p.clone()).unwrap()[0].unstaged, Some('D'));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
