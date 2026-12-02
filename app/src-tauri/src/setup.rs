@@ -120,6 +120,42 @@ pub fn ssh_generate(name: String, comment: String, passphrase: String) -> Res<Ss
     generate_key(&ssh_dir()?, &name, &comment, &passphrase)
 }
 
+#[derive(Serialize)]
+pub struct Sparse {
+    pub enabled: bool,
+    /// folders currently checked out (cone mode)
+    pub included: Vec<String>,
+    /// top-level folders in HEAD
+    pub folders: Vec<String>,
+}
+
+#[tauri::command(async)]
+pub fn sparse_get(path: String) -> Res<Sparse> {
+    let enabled = git(&path, &["config", "--get", "core.sparseCheckout"]).map(|v| v == "true").unwrap_or(false);
+    let lines = |s: String| s.lines().map(String::from).collect::<Vec<_>>();
+    let included = if enabled { lines(git(&path, &["sparse-checkout", "list"])?) } else { vec![] };
+    let folders = git(&path, &["-c", "core.quotePath=false", "ls-tree", "-d", "--name-only", "HEAD"]).map(lines).unwrap_or_default();
+    Ok(Sparse { enabled, included, folders })
+}
+
+/// Check out only these folders (plus files in the repository root). `None` restores a full checkout.
+#[tauri::command(async)]
+pub fn sparse_set(path: String, folders: Option<Vec<String>>) -> Res<String> {
+    let Some(folders) = folders else {
+        return git(&path, &["sparse-checkout", "disable"]);
+    };
+    let mut input = String::new();
+    for f in &folders {
+        let f = f.trim().trim_matches('/');
+        if f.is_empty() || f.starts_with('-') || f.contains(['\n', '\0', '*', '?', '[', '!']) || f.split('/').any(|p| p == "..") {
+            return Err(format!("Invalid folder: {f}"));
+        }
+        input.push_str(f);
+        input.push('\n');
+    }
+    crate::cli::run(&path, ["sparse-checkout", "set", "--cone", "--stdin"].map(String::from).to_vec(), Some(input), vec![])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -135,6 +171,25 @@ mod tests {
         assert!(k.public.starts_with("ssh-ed25519 ") && k.public.ends_with("me@test"), "{}", k.public);
         assert!(generate_key(&dir, "id_test", "c", "").is_err());
         assert_eq!(list_keys(&dir).len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sparse_checkout_on_and_off() {
+        let (p, dir) = init("sparse");
+        for d in ["app", "docs"] {
+            std::fs::create_dir_all(dir.join(d)).unwrap();
+            std::fs::write(dir.join(d).join("f.txt"), "x\n").unwrap();
+        }
+        crate::history::tests::commit_file(&p, &dir, "root.txt", "r\n", "init");
+        assert_eq!(sparse_get(p.clone()).unwrap().folders, ["app", "docs"]);
+        sparse_set(p.clone(), Some(vec!["app".into()])).unwrap();
+        assert!(dir.join("app/f.txt").exists() && dir.join("root.txt").exists() && !dir.join("docs/f.txt").exists());
+        let s = sparse_get(p.clone()).unwrap();
+        assert!(s.enabled && s.included == ["app"]);
+        assert!(sparse_set(p.clone(), Some(vec!["../x".into()])).is_err());
+        sparse_set(p.clone(), None).unwrap();
+        assert!(dir.join("docs/f.txt").exists() && !sparse_get(p).unwrap().enabled);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
