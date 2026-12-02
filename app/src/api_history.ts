@@ -3,8 +3,13 @@ import type { CommitRow } from './api'
 
 export type SearchMode = 'message' | 'author' | 'file' | 'content'
 
+export type DiffFile = { path: string; additions: number; deletions: number }
+export type Comparison = { only_a: CommitRow[]; only_b: CommitRow[]; files: DiffFile[] }
+
 const c = <T,>(cmd: string, args: Record<string, unknown> = {}) => invoke<T>(cmd, args)
 
 export const hist = {
   search: (path: string, query: string, mode: SearchMode) => c<CommitRow[]>('search_history', { path, query, mode }),
+  compare: (path: string, a: string, b: string) => c<Comparison>('compare', { path, a, b }),
+  compareFile: (path: string, a: string, b: string, file: string) => c<string>('compare_file', { path, a, b, file }),
 }
