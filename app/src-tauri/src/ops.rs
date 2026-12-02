@@ -11,7 +11,7 @@ fn s(v: &str) -> String {
 fn repo(path: &str) -> Res<Repository> {
     Repository::open(path).map_err(|x| x.to_string())
 }
-fn valid_ref(name: &str) -> Res<()> {
+pub(crate) fn valid_ref(name: &str) -> Res<()> {
     if name.is_empty() || name.starts_with('-') || name.contains("..") || name.contains(' ') {
         return Err(format!("Invalid name: {name}"));
     }
@@ -180,7 +180,7 @@ pub fn tag_delete(path: String, name: String) -> Res<String> {
 fn remote_url(path: &str, remote: &str) -> String {
     git(path, &["remote", "get-url", remote]).unwrap_or_default()
 }
-fn with_auth(path: &str, remote: &str, args: &[&str]) -> Vec<String> {
+pub(crate) fn with_auth(path: &str, remote: &str, args: &[&str]) -> Vec<String> {
     let mut v = auth_args(&remote_url(path, remote));
     v.extend(args.iter().map(|a| a.to_string()));
     v
@@ -188,14 +188,14 @@ fn with_auth(path: &str, remote: &str, args: &[&str]) -> Vec<String> {
 
 #[tauri::command(async)]
 pub fn fetch(path: String, remote: Option<String>) -> Res<String> {
-    let r = remote.unwrap_or_else(|| "origin".into());
-    run(&path, with_auth(&path, &r, &["fetch", "--prune", "--tags", &r]), None, vec![])
+    crate::remotes::fetch_remotes(&path, remote)
 }
 
 #[tauri::command(async)]
 pub fn pull(path: String, rebase: bool) -> Res<String> {
     let args = if rebase { ["pull", "--rebase"] } else { ["pull", "--no-rebase"] };
-    run(&path, with_auth(&path, "origin", &args), None, vec![])
+    let remote = crate::remotes::default_remote(&path)?;
+    run(&path, with_auth(&path, &remote, &args), None, vec![])
 }
 
 #[tauri::command(async)]
@@ -205,10 +205,11 @@ pub fn push(path: String, force: bool) -> Res<String> {
     if force {
         args.push("--force-with-lease");
     }
+    let remote = crate::remotes::default_remote(&path)?;
     if !has_upstream {
-        args.extend(["-u", "origin", "HEAD"]);
+        args.extend(["-u", remote.as_str(), "HEAD"]);
     }
-    run(&path, with_auth(&path, "origin", &args), None, vec![])
+    run(&path, with_auth(&path, &remote, &args), None, vec![])
 }
 
 #[tauri::command(async)]

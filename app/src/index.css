@@ -291,3 +291,16 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--gold2); }
 .mcp-seg { padding: 0; flex-wrap: wrap; } .mcp-h { margin-top: 4px; }
 .mcp-tools { display: grid; gap: 4px; max-height: 28vh; overflow: auto; }
 .mcp-tool { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+
+/* Remotes and other list dialogs */
+.more-row { display: flex; align-items: center; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.more-row > b { min-width: 90px; }
+.more-row > code, .more-row > .grow { flex: 1; min-width: 0; }
+
+.fetch-warn { color: var(--warn); cursor: help; }
+
+.commit-row.wip .msg { font-style: italic; color: var(--muted); }
+
+.search-box { display: flex; align-items: center; gap: 4px; }
+.search-box select { padding: 5px 6px; border-radius: 8px; border: 1px solid var(--line2); background: var(--bg); color: var(--text); font: inherit; font-size: 12px; }
+.found-bar { display: flex; gap: 12px; align-items: center; padding: 6px 16px; background: var(--panel); border-bottom: 1px solid var(--line); color: var(--soft); font-size: 12.5px; }

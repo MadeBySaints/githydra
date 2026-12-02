@@ -58,7 +58,8 @@ export const api = {
   tagCreate: (path: string, name: string, sha?: string, message?: string) => c<string>('tag_create', { path, name, sha, message }),
   tagDelete: (path: string, name: string) => c<string>('tag_delete', { path, name }),
 
-  fetch: (path: string) => c<string>('fetch', { path }),
+  /** remote omitted: every remote. */
+  fetch: (path: string, remote?: string) => c<string>('fetch', { path, remote }),
   pull: (path: string, rebase: boolean) => c<string>('pull', { path, rebase }),
   push: (path: string, force: boolean) => c<string>('push', { path, force }),
   clone: (url: string, dest: string) => c<string>('clone_repo', { url, dest }),

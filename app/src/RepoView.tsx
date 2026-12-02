@@ -2,12 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ago, api, type BlameLine, type CommitDetail, type CommitRow, type FileChange, type HistoryEntry, type RepoInfo, type Submodule, type Worktree } from './api'
 import { ConflictView } from './Conflict'
 import { DiffView, type DiffMode } from './Diff'
-import { dragProps, dropMenuItems, dropProps, GraphList, graphWidth, PAGE_SIZE, useGraphView, VisToggle, type DragPayload, type DropTarget } from './Graph'
+import { dragProps, dropMenuItems, dropProps, GraphList, graphWidth, PAGE_SIZE, useGraphView, VisToggle, wipPlace, type DragPayload, type DropTarget } from './Graph'
 import { vx } from './api_viewx'
+import { rm, splitRemoteRef, type Remote } from './api_remotes'
+import { RemotesDialog } from './Remotes'
+import { useLive } from './useLive'
+import { SearchBox, type Found } from './Search'
 import { MergePreview } from './MergePreview'
 import { Palette, type PaletteItem } from './Palette'
 import { RebaseDialog } from './Rebase'
-import { useUi } from './ui'
+import { useUi, type MenuItem } from './ui'
 import { commitWithOpts, fx } from './api_features'
 import { ToolsDialog, type ToolTab } from './ToolsDialog'
 import { CommitExtras } from './ToolsMsg'
@@ -30,6 +34,8 @@ export function RepoView({ path }: { path: string }) {
   const [info, setInfo] = useState<RepoInfo | null>(null)
   const [rows, setRows] = useState<CommitRow[]>([])
   const [files, setFiles] = useState<FileChange[]>([])
+  const [remoteList, setRemoteList] = useState<Remote[]>([])
+  const [showRemotes, setShowRemotes] = useState(false)
   const [subs, setSubs] = useState<Submodule[]>([])
   const [trees, setTrees] = useState<Worktree[]>([])
   const [selected, setSelected] = useState<string | null>(null)
@@ -37,6 +43,8 @@ export function RepoView({ path }: { path: string }) {
   const [center, setCenter] = useState<Center>({ kind: 'graph' })
   const [tab, setTab] = useState<'changes' | 'commit'>('changes')
   const [query, setQuery] = useState('')
+  const [found, setFound] = useState<Found | null>(null)
+  const [searchAll, setSearchAll] = useState(false)
   const [msg, setMsg] = useState('')
   const [amendOn, setAmendOn] = useState(false)
   const [busy, setBusy] = useState('')
@@ -60,6 +68,7 @@ export function RepoView({ path }: { path: string }) {
       const want = Math.max(PAGE_SIZE, rowsLen.current)
       const [i, r, f, s, w] = await Promise.all([api.openRepo(path), vx.logPage(path, 0, want, gv.hidden, gv.onlyCurrent), api.status(path), api.submodules(path).catch(() => []), api.worktrees(path).catch(() => [])])
       setInfo(i); setRows(r); setHasMore(r.length >= want); setFiles(f); setSubs(s); setTrees(w)
+      setRemoteList(await rm.list(path).catch(() => []))
     } catch (x) { toast(String(x), 'err') }
   }, [path, toast, gv.hidden, gv.onlyCurrent])
   useEffect(() => { refresh() }, [refresh])
@@ -69,6 +78,8 @@ export function RepoView({ path }: { path: string }) {
     window.addEventListener('focus', f)
     return () => { clearInterval(t); window.removeEventListener('focus', f) }
   }, [path, refresh])
+
+  const fetchError = useLive(path, refresh)
 
   /** Run an operation, show its result, and always refresh (even on failure: a merge may have left conflicts). */
   const act = useCallback(async (label: string, fn: () => Promise<unknown>, keepRedo = false) => {
@@ -205,11 +216,39 @@ export function RepoView({ path }: { path: string }) {
     ]),
     { label: 'Create branch from here…', run: () => newBranch(name) },
     { label: 'Show only this in graph', run: () => gv.solo(visKey(remote ? 'remote' : 'branch', name), allKeys) },
+    ...(remote ? remoteBranchItems(name) : upstreamItems(name)),
     ...(remote ? [] : ['sep' as const,
       { label: 'Rename…', run: async () => { const n = await ask('Rename branch', { initial: name }); if (n) act(`Rename ${name}`, () => api.renameBranch(path, name, n)) } },
       ...(isCurrent ? [] : [{ label: 'Delete', danger: true, run: async () => { if (await confirm(`Delete branch ${name}?`, 'Delete')) act(`Delete ${name}`, () => api.deleteBranch(path, name, false).catch(async (x) => { if (await confirm(String(x) + '\n\nForce delete?', 'Force delete')) return api.deleteBranch(path, name, true); throw x })) } }]),
     ]),
   ])
+  const tagMenu = (e: React.MouseEvent, t: string) => menu(e, [
+    { label: 'Checkout', run: () => act(`Checkout ${t}`, () => api.checkout(path, t)) },
+    ...remoteList.map(r => ({ label: `Push tag to ${r.name}`, run: () => act(`Push tag ${t} to ${r.name}`, () => rm.pushTag(path, r.name, t), true) })),
+    'sep',
+    { label: 'Delete tag', danger: true, run: async () => { if (await confirm(`Delete local tag ${t}?`, 'Delete')) act(`Delete tag ${t}`, () => api.tagDelete(path, t)) } },
+    ...remoteList.map(r => ({ label: `Delete tag on ${r.name}…`, danger: true, run: () => deleteOnRemote(r.name, 'tag', t) })),
+  ])
+  const deleteOnRemote = async (remote: string, kind: 'branch' | 'tag', name: string) => {
+    if (await confirm(`Delete ${kind} ${name} on ${remote}? This affects everyone who uses that remote.`, 'Delete on remote')) act(`Delete ${kind} ${name} on ${remote}`, () => rm.deleteRef(path, remote, kind, name))
+  }
+  const remoteBranchItems = (name: string) => {
+    const s = splitRemoteRef(name, remoteList)
+    return s ? ['sep' as const, { label: `Delete on ${s.remote}…`, danger: true, run: () => deleteOnRemote(s.remote, 'branch', s.branch) }] : []
+  }
+  const upstreamItems = (name: string): MenuItem[] => {
+    const up = info?.local.find(b => b.name === name)?.upstream
+    if (!remoteList.length) return []
+    return [
+      { label: 'Set upstream…', run: async () => { const u = await ask(`Remote branch for ${name} to track`, { initial: up ?? `${remoteList[0].name}/${name}` }); if (u) act(`Track ${u}`, () => rm.setUpstream(path, name, u)) } },
+      ...(up ? [{ label: `Stop tracking ${up}`, run: () => act(`Stop tracking ${up}`, () => rm.setUpstream(path, name)) }] : []),
+    ]
+  }
+  const fetchItems: MenuItem[] = [
+    { label: 'Fetch all remotes', run: () => act('Fetch', () => api.fetch(path), true) },
+    ...remoteList.map(r => ({ label: `Fetch ${r.name}`, run: () => act(`Fetch ${r.name}`, () => api.fetch(path, r.name), true) })),
+  ]
+  const pushToItems: MenuItem[] = remoteList.length > 1 ? remoteList.map(r => ({ label: `Push current branch to ${r.name}`, run: () => act(`Push to ${r.name}`, () => rm.pushTo(path, r.name), true) })) : []
   const openEditor = (file?: string) => openInDefaultEditor(path, file).then(id => toast(`Opened in ${id}`)).catch(x => toast(String(x), 'err'))
   const fileMenu = (e: React.MouseEvent, f: FileChange, isStaged: boolean) => menu(e, [
     { label: isStaged ? 'Unstage' : 'Stage', run: () => act(isStaged ? 'Unstage' : 'Stage', () => (isStaged ? api.unstage : api.stage)(path, [f.path]), true) },
@@ -222,9 +261,9 @@ export function RepoView({ path }: { path: string }) {
   ])
 
   // ---- filtering & palette ----
-  const q = query.trim().toLowerCase()
-  const shown = useMemo(() => !q ? rows : rows.filter(r => r.summary.toLowerCase().includes(q) || r.author.toLowerCase().includes(q) || r.id.startsWith(q) || r.refs.some(x => x.name.toLowerCase().includes(q))), [rows, q])
-  const gw = q ? 0 : graphWidth(rows)
+  const q = searchAll ? '' : query.trim().toLowerCase()
+  const shown = useMemo(() => found ? found.rows : !q ? rows : rows.filter(r => r.summary.toLowerCase().includes(q) || r.author.toLowerCase().includes(q) || r.id.startsWith(q) || r.refs.some(x => x.name.toLowerCase().includes(q))), [rows, q, found])
+  const gw = q || found ? 0 : graphWidth(rows)
 
   const paletteItems: PaletteItem[] = useMemo(() => [
     { label: 'Fetch', run: () => act('Fetch', () => api.fetch(path), true) },
@@ -239,15 +278,19 @@ export function RepoView({ path }: { path: string }) {
     { label: 'Open repo in editor', hint: 'editor', run: () => openEditor() },
     { label: 'Toggle terminal / output', run: () => setTerm(t => (t ? null : [])) },
     { label: 'Update submodules', run: () => act('Update submodules', () => api.submoduleUpdate(path)) },
+    ...remoteList.map(r => ({ label: `Push all tags to ${r.name}`, run: () => act(`Push all tags to ${r.name}`, () => rm.pushTag(path, r.name), true) })),
     { label: 'LFS: list tracked files', run: () => act('LFS files', () => api.lfsFiles(path), true) },
     { label: 'LFS: track pattern…', run: async () => { const p = await ask('Track pattern with Git LFS', { placeholder: '*.psd' }); if (p) act(`LFS track ${p}`, () => api.lfsTrack(path, p)) } },
     { label: 'Add remote…', run: async () => { const n = await ask('Remote name', { initial: 'origin' }); const u = n && await ask('Remote URL'); if (n && u) act('Add remote', () => api.remoteAdd(path, n, u)) } },
     { label: 'Add worktree…', run: async () => { const b = await ask('Branch for the new worktree'); const d = b && await ask('Worktree folder (full path)'); if (b && d) act('Add worktree', () => api.worktreeAdd(path, d, b)) } },
+    { label: 'Manage remotes…', run: () => setShowRemotes(true) },
+    ...remoteList.map(r => ({ label: `Fetch ${r.name}`, run: () => act(`Fetch ${r.name}`, () => api.fetch(path, r.name), true) })),
+    ...pushToItems.map(i => i as PaletteItem),
     { label: 'Tracker issues…', hint: 'Jira / Linear', run: () => setTrackerIssues(true) },
     ...(['gitflow', 'bisect', 'hooks', 'clean', 'ignore', 'templates', 'snippets', 'notes', 'patches', 'signing'] as ToolTab[]).map(t => ({ label: `Tools: ${t}`, hint: 'workflow', run: () => setTools(t) })),
     ...(info?.local ?? []).map(b => ({ label: `Checkout ${b.name}`, hint: 'branch', run: () => act(`Checkout ${b.name}`, () => api.checkout(path, b.name)) })),
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [info, path])
+  ], [info, path, remoteList])
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -266,9 +309,14 @@ export function RepoView({ path }: { path: string }) {
         <button className="tb" onClick={undo} title="Undo last HEAD move">↶ Undo</button>
         <button className="tb" onClick={redoIt}>↷ Redo</button>
         <span className="vsep" />
-        <button className="tb" onClick={() => act('Fetch', () => api.fetch(path), true)}>⟳ Fetch</button>
+        <Split label="⟳ Fetch" onMain={() => act('Fetch', () => api.fetch(path), true)} items={fetchItems} />
         <Split label="⇣ Pull" onMain={() => act('Pull', () => api.pull(path, false))} items={[{ label: 'Pull (merge)', run: () => act('Pull', () => api.pull(path, false)) }, { label: 'Pull (rebase)', run: () => act('Pull --rebase', () => api.pull(path, true)) }]} />
-        <Split label={`⇡ Push${current && current.ahead ? ` ${current.ahead}` : ''}`} onMain={() => act('Push', () => api.push(path, false), true)} items={[{ label: 'Push', run: () => act('Push', () => api.push(path, false), true) }, { label: 'Force push (with lease)…', danger: true, run: async () => { if (await confirm('Force push with lease to the remote branch?', 'Force push')) act('Force push', () => api.push(path, true), true) } }]} />
+        <Split label={`⇡ Push${current && current.ahead ? ` ${current.ahead}` : ''}`} onMain={() => act('Push', () => api.push(path, false), true)} items={[
+          { label: 'Push', run: () => act('Push', () => api.push(path, false), true) },
+          ...pushToItems,
+          ...remoteList.map(r => ({ label: `Push all tags to ${r.name}`, run: () => act(`Push all tags to ${r.name}`, () => rm.pushTag(path, r.name), true) })),
+          { label: 'Force push (with lease)…', danger: true, run: async () => { if (await confirm('Force push with lease to the remote branch?', 'Force push')) act('Force push', () => api.push(path, true), true) } },
+        ]} />
         <span className="vsep" />
         <button className="tb" onClick={() => newBranch(null)}>⑂ Branch</button>
         <button className="tb" onClick={doStash}>⤓ Stash</button>
@@ -283,7 +331,7 @@ export function RepoView({ path }: { path: string }) {
         {busy && <span className="busy">{busy}…</span>}
         <label className="check vx-opt" title="Show only the current branch in the graph"><input type="checkbox" checked={gv.onlyCurrent} onChange={e => gv.setOnlyCurrent(e.target.checked)} /> Current only</label>
         {gv.hidden.length > 0 && <button className="tb" onClick={gv.showAll} title="Some branches are hidden from the graph">Show all ({gv.hidden.length} hidden)</button>}
-        <input className="search" placeholder="Search commits (message, author, sha, branch)" value={query} onChange={e => setQuery(e.target.value)} />
+        <SearchBox path={path} query={query} setQuery={setQuery} onFound={setFound} onMode={setSearchAll} />
         <button className="tb" onClick={() => setPalette(true)} title="Command palette (Ctrl+K)">⌘K</button>
       </div>
 
@@ -307,13 +355,13 @@ export function RepoView({ path }: { path: string }) {
               </div>
             ))}
           </div>
-          <div className="section"><h3>Remote</h3>
+          <div className="section"><h3>Remote {fetchError && <span className="fetch-warn" title={'Auto-fetch failed:\n' + fetchError}>⚠</span>} <button className="link" onClick={() => setShowRemotes(true)} title="Add, rename, edit or remove remotes">Manage</button></h3>
             {info?.remotes.map(r => <div key={r} className="item" {...dragProps({ type: 'branch', name: r, remote: true })} {...dropProps({ name: r, remote: true }, onDrop)} onDoubleClick={() => act(`Checkout ${r}`, () => api.checkout(path, r))} onContextMenu={e => branchMenu(e, r, false, true)}><span className="dot" /><span className="ellipsis">{r}</span>{eye('remote', r)}</div>)}
             {info && info.remotes.length === 0 && <div className="faint item">No remotes</div>}
           </div>
           <div className="section"><h3>Tags</h3>
             {info?.tags.map(t => <div key={t} className="item" onDoubleClick={() => act(`Checkout ${t}`, () => api.checkout(path, t))}
-              onContextMenu={e => menu(e, [{ label: 'Checkout', run: () => act(`Checkout ${t}`, () => api.checkout(path, t)) }, { label: 'Delete tag', danger: true, run: () => act(`Delete tag ${t}`, () => api.tagDelete(path, t)) }])}><span className="dot" /><span className="ellipsis">{t}</span>{eye('tag', t)}</div>)}
+              onContextMenu={e => tagMenu(e, t)}><span className="dot" /><span className="ellipsis">{t}</span>{eye('tag', t)}</div>)}
           </div>
           <div className="section"><h3>Stashes</h3>
             {info?.stashes.map((s, i) => <div key={i} className="item" onContextMenu={e => menu(e, [
@@ -346,11 +394,13 @@ export function RepoView({ path }: { path: string }) {
           {center.kind === 'history' && <div className="diff"><div className="diff-head"><b>History · {center.file}</b><button className="tab" style={{ marginLeft: 'auto' }} onClick={() => setCenter({ kind: 'graph' })}>Close ×</button></div>
             {center.entries.map(h => <div key={h.sha} className="commit-row hist" onClick={() => { selectCommit(h.sha); openCommitDiff(h.sha, center.file) }}><code>{h.sha.slice(0, 7)}</code><span className="msg">{h.summary}</span><span className="author">{h.author}</span><span className="when">{ago(h.time)}</span></div>)}</div>}
           {center.kind === 'graph' && <>
+            {found && <div className="found-bar">{found.label}<button className="link" onClick={() => { setFound(null); setQuery('') }}>Clear</button></div>}
             <div className="graph-head"><span>Branch / Tag</span><span style={{ width: gw }}>{gw > 0 && 'Graph'}</span><span>Message</span><span>Author</span><span>When</span></div>
             <GraphList rows={shown} gw={gw} selected={selected} onSelect={selectCommit} onMenu={commitMenu} onNeedMore={loadMore}
+              wip={!q && !found && files.length ? { total: files.length, staged: staged.length, conflicts: conflicts.length, ...wipPlace(rows), onClick: () => setTab('changes') } : null}
               dragRow={r => dragProps({ type: 'commit', id: r.id, short: r.short })}
               dropRef={x => dropProps({ name: x.name, remote: x.kind === 'remote' }, onDrop)} />
-            {shown.length === 0 && info && <div className="empty small">{q ? 'No commits match.' : 'No commits yet.'}</div>}
+            {shown.length === 0 && info && <div className="empty small">{q || found ? 'No commits match.' : 'No commits yet.'}</div>}
           </>}
         </section>
 
@@ -409,6 +459,7 @@ export function RepoView({ path }: { path: string }) {
       </footer>
 
       {mp && <MergePreview repo={path} source={mp.source} target={mp.target} kind={mp.kind} onClose={() => setMp(null)} onConfirm={() => runPreviewed(mp.source, mp.target, mp.kind)} />}
+      {showRemotes && <RemotesDialog path={path} onClose={() => setShowRemotes(false)} onChanged={refresh} />}
       {trackerIssues && <TrackerIssuesModal path={path} onClose={() => setTrackerIssues(false)} onChanged={refresh} />}
       {hosting && <HostingModal path={path} branch={info?.head ?? null} onClose={() => setHosting(false)} />}
       {tools && <ToolsDialog path={path} initial={tools} onClose={() => setTools(null)} onChanged={refresh} />}

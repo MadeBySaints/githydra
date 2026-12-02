@@ -3,8 +3,10 @@
 
 mod cli;
 mod graph;
+mod history;
 mod ops;
 mod provider;
+mod remotes;
 mod hosting;
 mod features;
 mod viewx;
@@ -263,6 +265,8 @@ pub fn run() {
             ops::commit_detail, ops::commit_file_diff, ops::blame, ops::file_history, ops::reflog,
             ops::submodules, ops::submodule_update, ops::worktrees, ops::worktree_add, ops::worktree_remove,
             ops::lfs_files, ops::lfs_track, ops::terminal_run,
+            remotes::remote_list, remotes::tag_push, remotes::remote_ref_delete, remotes::remote_set_url, remotes::remote_rename, remotes::push_to, remotes::set_upstream, remotes::auto_fetch, remotes::refs_stamp,
+            history::search_history,
             hosting::hosting_info, hosting::hosting_set_kind, hosting::hosting_whoami, hosting::hosting_open_url,
             hosting::pr_list, hosting::pr_get, hosting::pr_comments, hosting::pr_reviews, hosting::pr_create,
             hosting::pr_comment, hosting::pr_merge, hosting::pr_close,
