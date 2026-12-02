@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ago, api, type BlameLine, type CommitDetail, type CommitRow, type FileChange, type HistoryEntry, type RepoInfo, type Submodule, type Worktree } from './api'
+import { ago, api, type BlameLine, type CommitDetail, type CommitRow, type FileChange, type HistoryEntry, type RepoInfo, type Submodule, type TodoItem, type Worktree } from './api'
 import { ConflictView } from './Conflict'
 import { DiffView, type DiffMode } from './Diff'
 import { dragProps, dropMenuItems, dropProps, GraphList, graphWidth, PAGE_SIZE, useGraphView, VisToggle, wipPlace, type DragPayload, type DropTarget } from './Graph'
@@ -9,6 +9,8 @@ import { RemotesDialog } from './Remotes'
 import { useLive } from './useLive'
 import { SearchBox, type Found } from './Search'
 import { CompareView, type CompareSide } from './Compare'
+import { hist } from './api_history'
+import { nextPick, squashPlan } from './selection'
 import { MergePreview } from './MergePreview'
 import { Palette, type PaletteItem } from './Palette'
 import { RebaseDialog } from './Rebase'
@@ -55,7 +57,8 @@ export function RepoView({ path }: { path: string }) {
   const [palette, setPalette] = useState(false)
   const [hosting, setHosting] = useState(false)
   const [trackerIssues, setTrackerIssues] = useState(false)
-  const [rebase, setRebase] = useState<{ base: string; commits: CommitRow[] } | null>(null)
+  const [rebase, setRebase] = useState<{ base: string; commits: CommitRow[]; initial?: Record<string, TodoItem['action']> } | null>(null)
+  const [picked, setPicked] = useState<string[]>([])
   const [tools, setTools] = useState<ToolTab | null>(null)
   const redo = useRef<string[]>([])
   const gv = useGraphView(path)
@@ -187,13 +190,26 @@ export function RepoView({ path }: { path: string }) {
     act(`Create tag ${name}`, () => api.tagCreate(path, name, sha, m ?? undefined))
   }
   const interactive = async (sha: string) => {
-    const idx = rows.findIndex(r => r.id === sha)
-    const head = rows.findIndex(r => r.refs.some(x => x.head))
-    if (idx < 0 || head < 0 || idx <= head) { toast('Pick a commit below your current branch tip', 'err'); return }
-    const commits = rows.slice(head, idx)
-    if (commits.some(c => c.to_parents.length > 1)) { toast('Interactive rebase over merge commits is not supported', 'err'); return }
-    setRebase({ base: sha, commits })
+    try { setRebase({ base: sha, commits: await hist.rebaseRange(path, sha) }) } catch (x) { toast(String(x), 'err') }
   }
+  const squash = async (shas: string[]) => {
+    const base = `${shas[shas.length - 1]}^`
+    try {
+      const commits = await hist.rebaseRange(path, base)
+      const initial = squashPlan(commits.map(c => c.id), shas)
+      if (!initial) { toast('Select commits that sit directly next to each other on the current branch', 'err'); return }
+      setRebase({ base, commits, initial })
+    } catch (x) { toast(String(x), 'err') }
+  }
+  /** `shas` is in graph order: newest first. */
+  const manyMenu = (e: React.MouseEvent, shas: string[]) => menu(e, [
+    { label: `Cherry-pick ${shas.length} commits`, run: async () => { if (await confirm(`Cherry-pick ${shas.length} commits onto ${info?.head ?? 'HEAD'}, oldest first?`, 'Cherry-pick')) act(`Cherry-pick ${shas.length} commits`, () => hist.applyCommits(path, [...shas].reverse(), false)) } },
+    { label: `Revert ${shas.length} commits`, run: async () => { if (await confirm(`Create revert commits for ${shas.length} commits, newest first?`, 'Revert')) act(`Revert ${shas.length} commits`, () => hist.applyCommits(path, shas, true)) } },
+    { label: `Squash ${shas.length} commits…`, run: () => squash(shas) },
+    ...(shas.length === 2 ? [{ label: 'Compare these two', run: () => compareWith({ rev: shas[1], label: shas[1].slice(0, 7) }, { rev: shas[0], label: shas[0].slice(0, 7) }) }] : []),
+    'sep',
+    { label: 'Copy SHAs', run: () => { navigator.clipboard.writeText(shas.join('\n')); toast(`Copied ${shas.length} SHAs`) } },
+  ])
 
   const compareWith = (a: CompareSide, b: CompareSide) => setCenter({ kind: 'compare', a, b })
   const compareItems = (side: CompareSide): MenuItem[] => [
@@ -201,7 +217,7 @@ export function RepoView({ path }: { path: string }) {
     ...(marked && marked.rev !== side.rev ? [{ label: `Compare with ${marked.label}`, run: () => compareWith(marked, side) }] : []),
     { label: 'Select for compare', run: () => { setMarked(side); toast(`Selected ${side.label}. Right-click another commit or branch to compare.`) } },
   ]
-  const commitMenu = (e: React.MouseEvent, r: CommitRow) => menu(e, [
+  const commitMenu = (e: React.MouseEvent, r: CommitRow) => picked.length > 1 && picked.includes(r.id) ? manyMenu(e, shown.filter(x => picked.includes(x.id)).map(x => x.id)) : menu(e, [
     { label: 'Checkout (detached)', run: () => act(`Checkout ${r.short}`, () => api.checkout(path, r.id)) },
     { label: 'Create branch here…', run: () => newBranch(r.id) },
     { label: 'Create tag here…', run: () => tagHere(r.id) },
@@ -409,7 +425,12 @@ export function RepoView({ path }: { path: string }) {
           {center.kind === 'graph' && <>
             {found && <div className="found-bar">{found.label}<button className="link" onClick={() => { setFound(null); setQuery('') }}>Clear</button></div>}
             <div className="graph-head"><span>Branch / Tag</span><span style={{ width: gw }}>{gw > 0 && 'Graph'}</span><span>Message</span><span>Author</span><span>When</span></div>
-            <GraphList rows={shown} gw={gw} selected={selected} onSelect={selectCommit} onMenu={commitMenu} onNeedMore={loadMore}
+            <GraphList rows={shown} gw={gw} selected={selected} picked={picked} onMenu={commitMenu} onNeedMore={loadMore}
+              onSelect={(id, e) => {
+                const next = nextPick(shown.map(r => r.id), picked, selected, id, e.ctrlKey || e.metaKey, e.shiftKey)
+                setPicked(next)
+                if (!e.shiftKey && !e.ctrlKey && !e.metaKey) selectCommit(id)
+              }}
               wip={!q && !found && files.length ? { total: files.length, staged: staged.length, conflicts: conflicts.length, ...wipPlace(rows), onClick: () => setTab('changes') } : null}
               dragRow={r => dragProps({ type: 'commit', id: r.id, short: r.short })}
               dropRef={x => dropProps({ name: x.name, remote: x.kind === 'remote' }, onDrop)} />
@@ -477,7 +498,7 @@ export function RepoView({ path }: { path: string }) {
       {hosting && <HostingModal path={path} branch={info?.head ?? null} onClose={() => setHosting(false)} />}
       {tools && <ToolsDialog path={path} initial={tools} onClose={() => setTools(null)} onChanged={refresh} />}
       {palette && <Palette items={paletteItems} onClose={() => setPalette(false)} />}
-      {rebase && <RebaseDialog base={rebase.base} commits={rebase.commits} onClose={() => setRebase(null)}
+      {rebase && <RebaseDialog base={rebase.base} commits={rebase.commits} initial={rebase.initial} onClose={() => setRebase(null)}
         onRun={todo => { const b = rebase.base; setRebase(null); act('Interactive rebase', () => api.rebaseInteractive(path, b, todo)) }} />}
     </div>
   )
