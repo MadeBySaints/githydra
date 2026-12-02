@@ -49,9 +49,143 @@ pub fn cloud_detect() -> Vec<CloudFolder> {
     detect(&home, &onedrive, &drives, info)
 }
 
+#[derive(Serialize)]
+pub struct CloudFile {
+    pub name: String,
+    pub size: u64,
+    /// seconds since 1970
+    pub modified: u64,
+}
+
+const MAX_PATCH: u64 = 20 * 1024 * 1024;
+
+fn extension(kind: &str) -> Res<&'static str> {
+    match kind {
+        "patches" => Ok("patch"),
+        "backups" => Ok("bundle"),
+        _ => Err("Unknown cloud folder".into()),
+    }
+}
+
+/// `<root>/Githydra/<kind>`, created on demand. The root itself must already exist.
+fn area(root: &str, kind: &str) -> Res<PathBuf> {
+    let r = Path::new(root);
+    if !r.is_absolute() || !r.is_dir() {
+        return Err(format!("The cloud folder is not available: {root}"));
+    }
+    extension(kind)?;
+    let d = r.join("Githydra").join(kind);
+    std::fs::create_dir_all(&d).map_err(|x| x.to_string())?;
+    Ok(d)
+}
+
+/// A file directly inside the area; anything that could point elsewhere is refused.
+fn file_in(root: &str, kind: &str, name: &str) -> Res<PathBuf> {
+    let ext = extension(kind)?;
+    if name.starts_with('.') || name.contains(['/', '\\', ':', '\0']) || !name.ends_with(&format!(".{ext}")) {
+        return Err("Invalid file name".into());
+    }
+    Ok(area(root, kind)?.join(name))
+}
+
+fn now_secs() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+fn slug(s: &str) -> String {
+    let t: String = s.chars().map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '-' }).take(60).collect();
+    t.trim_matches('-').to_string()
+}
+
+/// `<repository folder>[-label]-<time>.<ext>`
+fn new_name(repo: &str, label: &str, ext: &str) -> String {
+    let base = Path::new(repo).file_name().map(|n| slug(&n.to_string_lossy())).unwrap_or_default();
+    let parts: Vec<String> = [base, slug(label), now_secs().to_string()].into_iter().filter(|p| !p.is_empty()).collect();
+    format!("{}.{ext}", parts.join("-"))
+}
+
+#[tauri::command(async)]
+pub fn cloud_list(root: String, kind: String) -> Res<Vec<CloudFile>> {
+    let ext = extension(&kind)?;
+    let mut v: Vec<CloudFile> = std::fs::read_dir(area(&root, &kind)?)
+        .map_err(|x| x.to_string())?
+        .flatten()
+        .filter_map(|f| {
+            let name = f.file_name().to_string_lossy().to_string();
+            let m = f.metadata().ok()?;
+            if !m.is_file() || name.starts_with('.') || !name.ends_with(&format!(".{ext}")) {
+                return None;
+            }
+            let modified = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+            Some(CloudFile { name, size: m.len(), modified })
+        })
+        .collect();
+    v.sort_by(|a, b| b.modified.cmp(&a.modified).then_with(|| b.name.cmp(&a.name)));
+    Ok(v)
+}
+
+#[tauri::command(async)]
+pub fn cloud_delete(root: String, kind: String, name: String) -> Res<()> {
+    std::fs::remove_file(file_in(&root, &kind, &name)?).map_err(|x| x.to_string())
+}
+
+/// Put the uncommitted changes into the cloud folder as a patch. Returns the file name.
+#[tauri::command(async)]
+pub fn cloud_patch_save(path: String, root: String, label: String) -> Res<String> {
+    let name = new_name(&path, &label, "patch");
+    let dest = file_in(&root, "patches", &name)?;
+    if dest.exists() {
+        return Err("A patch with that name was just saved; try again".into());
+    }
+    std::fs::write(dest, crate::share::share_create(path)?).map_err(|x| x.to_string())?;
+    Ok(name)
+}
+
+#[tauri::command(async)]
+pub fn cloud_patch_read(root: String, name: String) -> Res<String> {
+    let f = file_in(&root, "patches", &name)?;
+    if std::fs::metadata(&f).map_err(|x| x.to_string())?.len() > MAX_PATCH {
+        return Err("That patch is larger than 20 MB".into());
+    }
+    std::fs::read_to_string(f).map_err(|x| format!("Could not read the patch (is it still syncing?): {x}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cli::git;
+    use crate::history::tests::{commit_file, init};
+
+    fn root(name: &str) -> (String, PathBuf) {
+        let d = std::env::temp_dir().join(format!("githydra-cloud-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        (d.to_string_lossy().to_string(), d)
+    }
+
+    #[test]
+    fn patches_go_through_the_folder() {
+        let (p, dir) = init("cloudpatch");
+        let (r, rdir) = root("patch");
+        commit_file(&p, &dir, "a.txt", "one\n", "start");
+        std::fs::write(dir.join("a.txt"), "two\n").unwrap();
+        let name = cloud_patch_save(p.clone(), r.clone(), "my fix / v2".into()).unwrap();
+        assert!(name.contains("my-fix---v2") && name.ends_with(".patch"), "{name}");
+        assert_eq!(cloud_list(r.clone(), "patches".into()).unwrap()[0].name, name);
+        git(&p, &["checkout", "-q", "--", "a.txt"]).unwrap();
+        let text = cloud_patch_read(r.clone(), name.clone()).unwrap();
+        crate::share::share_apply(p.clone(), text, false).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "two\n");
+        for bad in ["../x.patch", "x.txt", "a/b.patch", ".hidden.patch"] {
+            assert!(cloud_patch_read(r.clone(), bad.into()).is_err(), "{bad}");
+        }
+        assert!(cloud_list(r.clone(), "..".into()).is_err());
+        assert!(cloud_list("relative".into(), "patches".into()).is_err());
+        cloud_delete(r.clone(), "patches".into(), name).unwrap();
+        assert!(cloud_list(r, "patches".into()).unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&rdir);
+    }
 
     #[test]
     fn finds_synced_folders_once() {
