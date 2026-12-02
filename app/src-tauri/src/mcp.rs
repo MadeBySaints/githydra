@@ -151,7 +151,7 @@ pub fn call_tool(name: &str, a: &Value) -> Res<String> {
             pretty(&json!({"branch": info.head, "detached": info.detached, "state": info.state, "changes": changes}))?
         }
         "git_log" => {
-            let rows = crate::viewx::commit_log_page(p, n(a, "skip", 0, 1_000_000), n(a, "limit", 30, 500), vec![], b(a, "only_current_branch"))?;
+            let rows = crate::viewx::commit_log_page(p, n(a, "skip", 0, 1_000_000), n(a, "limit", 30, 500), vec![], b(a, "only_current_branch"), None)?;
             let slim: Vec<Value> = rows
                 .iter()
                 .map(|r| json!({"id": r.id, "short": r.short, "summary": r.summary, "author": r.author, "time": r.time, "refs": r.refs.iter().map(|x| &x.name).collect::<Vec<_>>()}))

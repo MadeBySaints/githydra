@@ -123,20 +123,22 @@ export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeed
 
 export type GraphView = {
   hidden: string[]; isHidden: (key: string) => boolean; onlyCurrent: boolean
+  pinned: string | null; togglePin: (key: string) => void
   toggle: (key: string) => void; solo: (key: string, all: string[]) => void; showAll: () => void; setOnlyCurrent: (v: boolean) => void
 }
 
 /** Per-repo branch/remote/tag visibility, persisted in localStorage. Keys look like `branch:main`, `remote:origin/main`, `tag:v1`. */
 export function useGraphView(path: string): GraphView {
   const k = 'githydra.graphview.' + path
-  const read = (): { hidden: string[]; only: boolean } => {
-    try { const j = JSON.parse(localStorage.getItem(k) ?? ''); return { hidden: Array.isArray(j.hidden) ? j.hidden : [], only: !!j.only } } catch { return { hidden: [], only: false } }
+  const read = (): { hidden: string[]; only: boolean; pin: string | null } => {
+    try { const j = JSON.parse(localStorage.getItem(k) ?? ''); return { hidden: Array.isArray(j.hidden) ? j.hidden : [], only: !!j.only, pin: typeof j.pin === 'string' ? j.pin : null } } catch { return { hidden: [], only: false, pin: null } }
   }
   const [st, setSt] = useState(read)
   useEffect(() => { setSt(read()) }, [k]) // eslint-disable-line react-hooks/exhaustive-deps
-  const save = (n: { hidden: string[]; only: boolean }) => { setSt(n); try { localStorage.setItem(k, JSON.stringify(n)) } catch { /* ignore */ } }
+  const save = (n: { hidden: string[]; only: boolean; pin: string | null }) => { setSt(n); try { localStorage.setItem(k, JSON.stringify(n)) } catch { /* ignore */ } }
   return {
-    hidden: st.hidden, onlyCurrent: st.only,
+    hidden: st.hidden, onlyCurrent: st.only, pinned: st.pin,
+    togglePin: key => save({ ...st, pin: st.pin === key ? null : key }),
     isHidden: key => st.hidden.includes(key),
     toggle: key => save({ ...st, hidden: st.hidden.includes(key) ? st.hidden.filter(x => x !== key) : [...st.hidden, key] }),
     solo: (key, all) => save({ ...st, hidden: all.filter(x => x !== key) }),
