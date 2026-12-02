@@ -11,7 +11,7 @@ fn s(v: &str) -> String {
 fn repo(path: &str) -> Res<Repository> {
     Repository::open(path).map_err(|x| x.to_string())
 }
-fn valid_ref(name: &str) -> Res<()> {
+pub(crate) fn valid_ref(name: &str) -> Res<()> {
     if name.is_empty() || name.starts_with('-') || name.contains("..") || name.contains(' ') {
         return Err(format!("Invalid name: {name}"));
     }
@@ -180,7 +180,7 @@ pub fn tag_delete(path: String, name: String) -> Res<String> {
 fn remote_url(path: &str, remote: &str) -> String {
     git(path, &["remote", "get-url", remote]).unwrap_or_default()
 }
-fn with_auth(path: &str, remote: &str, args: &[&str]) -> Vec<String> {
+pub(crate) fn with_auth(path: &str, remote: &str, args: &[&str]) -> Vec<String> {
     let mut v = auth_args(&remote_url(path, remote));
     v.extend(args.iter().map(|a| a.to_string()));
     v
