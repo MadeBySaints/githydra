@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ago, api, type BlameLine, type CommitDetail, type CommitRow, type FileChange, type HistoryEntry, type RepoInfo, type Submodule, type TodoItem, type Worktree } from './api'
 import { ConflictView } from './Conflict'
 import { DiffView, type DiffMode } from './Diff'
-import { dragProps, dropMenuItems, dropProps, GraphList, graphWidth, PAGE_SIZE, useGraphView, VisToggle, wipPlace, type DragPayload, type DropTarget } from './Graph'
+import { dragProps, dropMenuItems, dropProps, GraphList, graphWidth, PAGE_SIZE, useGraphView, wipPlace, type DragPayload, type DropTarget } from './Graph'
 import { vx } from './api_viewx'
 import { rm, splitRemoteRef, type Remote } from './api_remotes'
 import { RemotesDialog } from './Remotes'
@@ -12,6 +12,7 @@ import { CompareView, type CompareSide } from './Compare'
 import { hist } from './api_history'
 import { nextPick, squashPlan } from './selection'
 import { Avatar } from './Avatar'
+import { Sidebar, type RefKind } from './Sidebar'
 import { SetupDialog, SETUP_TABS, type SetupTab } from './SetupDialog'
 import { TerminalPanel, useTerminals } from './Terminal'
 import { AgentsDialog } from './Agents'
@@ -130,6 +131,15 @@ export function RepoView({ path }: { path: string }) {
 
   const loadStats = useCallback((shas: string[]) => vx.stats(path, shas), [path])
 
+  const [reveal, setReveal] = useState<{ id: string; n: number } | null>(null)
+  const revealRef = (kind: RefKind, name: string) => {
+    const row = rows.find(r => r.refs.some(x => x.kind === kind && x.name === name))
+    if (!row) { toast(gv.isHidden(`${kind}:${name}`) ? `${name} is hidden from the graph` : `${name} is further down: scroll the graph to load it`, 'err'); return }
+    setCenter({ kind: 'graph' }); setQuery(''); setFound(null); setPicked([])
+    setReveal(v => ({ id: row.id, n: (v?.n ?? 0) + 1 }))
+    selectCommit(row.id)
+  }
+
   // ---- drag and drop / previewed merge ----
   const onDrop = (p: DragPayload, t: DropTarget, e: React.DragEvent) => {
     const items = dropMenuItems({
@@ -151,7 +161,6 @@ export function RepoView({ path }: { path: string }) {
   }
   const visKey = (kind: 'branch' | 'remote' | 'tag', n: string) => `${kind}:${n}`
   const allKeys = [...(info?.local ?? []).map(b => visKey('branch', b.name)), ...(info?.remotes ?? []).map(r => visKey('remote', r)), ...(info?.tags ?? []).map(t => visKey('tag', t))]
-  const eye = (kind: 'branch' | 'remote' | 'tag', n: string) => <VisToggle hidden={gv.isHidden(visKey(kind, n))} onToggle={() => gv.toggle(visKey(kind, n))} onSolo={() => gv.solo(visKey(kind, n), allKeys)} />
 
   // ---- viewers ----
   const openDiff = async (file: string, isStaged: boolean) => {
@@ -401,40 +410,21 @@ export function RepoView({ path }: { path: string }) {
       )}
 
       <div className="main">
-        <aside className="side">
-          <div className="section"><h3>Local</h3>
-            {info?.local.map(b => (
-              <div key={b.name} className={'item' + (b.current ? ' current' : '')} {...dragProps({ type: 'branch', name: b.name, remote: false })} {...dropProps({ name: b.name, remote: false }, onDrop)} onDoubleClick={() => !b.current && act(`Checkout ${b.name}`, () => api.checkout(path, b.name))} onContextMenu={e => branchMenu(e, b.name, b.current)}>
-                <span className="dot" /><span className="ellipsis">{b.name}</span>{gv.pinned === visKey('branch', b.name) && <span title="Pinned to the left lane">📌</span>}{eye('branch', b.name)}
-                {(b.ahead > 0 || b.behind > 0) && <span className="count">{b.ahead}↑ {b.behind}↓</span>}
-              </div>
-            ))}
-          </div>
-          <div className="section"><h3>Remote {fetchError && <span className="fetch-warn" title={'Auto-fetch failed:\n' + fetchError}>⚠</span>} <button className="link" onClick={() => setShowRemotes(true)} title="Add, rename, edit or remove remotes">Manage</button></h3>
-            {info?.remotes.map(r => <div key={r} className="item" {...dragProps({ type: 'branch', name: r, remote: true })} {...dropProps({ name: r, remote: true }, onDrop)} onDoubleClick={() => act(`Checkout ${r}`, () => api.checkout(path, r))} onContextMenu={e => branchMenu(e, r, false, true)}><span className="dot" /><span className="ellipsis">{r}</span>{eye('remote', r)}</div>)}
-            {info && info.remotes.length === 0 && <div className="faint item">No remotes</div>}
-          </div>
-          <div className="section"><h3>Tags</h3>
-            {info?.tags.map(t => <div key={t} className="item" onDoubleClick={() => act(`Checkout ${t}`, () => api.checkout(path, t))}
-              onContextMenu={e => tagMenu(e, t)}><span className="dot" /><span className="ellipsis">{t}</span>{eye('tag', t)}</div>)}
-          </div>
-          <div className="section"><h3>Stashes</h3>
-            {info?.stashes.map((s, i) => <div key={i} className="item" onContextMenu={e => menu(e, [
-              { label: 'Apply', run: () => act('Apply stash', () => api.stashApply(path, i, false)) },
-              { label: 'Pop', run: () => act('Pop stash', () => api.stashApply(path, i, true)) },
-              { label: 'Drop', danger: true, run: () => act('Drop stash', () => api.stashDrop(path, i)) }])}><span className="dot" /><span className="ellipsis">{s}</span></div>)}
-          </div>
-          {subs.length > 0 && <div className="section"><h3>Submodules <button className="link" onClick={() => act('Update submodules', () => api.submoduleUpdate(path))}>Update</button></h3>
-            {subs.map(s => <div key={s.name} className="item" title={s.url}><span className="dot" /><span className="ellipsis">{s.path}</span></div>)}</div>}
-          {trees.length > 1 && <div className="section"><h3>Worktrees</h3>
-            {trees.map((w, i) => <div key={w.path} className="item" title={w.path} onContextMenu={e => i > 0 && menu(e, [{ label: 'Remove worktree', danger: true, run: () => act('Remove worktree', () => api.worktreeRemove(path, w.path)) }])}><span className="dot" /><span className="ellipsis">{w.branch || w.path}</span></div>)}</div>}
+        <Sidebar info={info} rows={rows} remoteList={remoteList} subs={subs} trees={trees} gv={gv} fetchError={fetchError}
+          onReveal={revealRef} onCheckout={n => act(`Checkout ${n}`, () => api.checkout(path, n))} onDrop={onDrop} branchMenu={branchMenu} tagMenu={tagMenu}
+          onRemotes={() => setShowRemotes(true)} onUpdateSubmodules={() => act('Update submodules', () => api.submoduleUpdate(path))}
+          worktreeMenu={(e, dir) => menu(e, [{ label: 'Remove worktree', danger: true, run: async () => { if (await confirm(`Remove the worktree at ${dir}?`, 'Remove')) act('Remove worktree', () => api.worktreeRemove(path, dir)) } }])}
+          stashMenu={(e, i) => menu(e, [
+            { label: 'Apply', run: () => act('Apply stash', () => api.stashApply(path, i, false)) },
+            { label: 'Pop', run: () => act('Pop stash', () => api.stashApply(path, i, true)) },
+            { label: 'Drop', danger: true, run: async () => { if (await confirm(`Drop this stash? It cannot be brought back from the app.`, 'Drop')) act('Drop stash', () => api.stashDrop(path, i)) } }])}>
           <div className="spacer" />
           <div className="ad">
             <small>Sponsored</small><strong>BoardHydra</strong>
             <p>Run your whole team from one board. Free to start.</p>
             <a href="https://boardhydra.com" onClick={e => { e.preventDefault(); hx.openUrl('https://boardhydra.com').catch(x => toast(String(x), 'err')) }}>Take a look →</a>
           </div>
-        </aside>
+        </Sidebar>
 
         <section className="graph">
           {center.kind === 'diff' && <DiffView title={center.title} text={center.text} mode={center.mode} onClose={() => setCenter({ kind: 'graph' })}
@@ -452,7 +442,7 @@ export function RepoView({ path }: { path: string }) {
           {center.kind === 'graph' && <>
             {found && <div className="found-bar">{found.label}<button className="link" onClick={() => { setFound(null); setQuery('') }}>Clear</button></div>}
             <div className="graph-head"><span>Branch / Tag</span><span style={{ width: gw }}>{gw > 0 && 'Graph'}</span><span>Message</span><span className="author">Author</span><span className="stat-cell">Changes</span><span className="sha">SHA</span><span className="when">When</span></div>
-            <GraphList loadStats={loadStats} rows={shown} gw={gw} selected={selected} picked={picked} onMenu={commitMenu} onNeedMore={loadMore}
+            <GraphList reveal={reveal} loadStats={loadStats} rows={shown} gw={gw} selected={selected} picked={picked} onMenu={commitMenu} onNeedMore={loadMore}
               onSelect={(id, e) => {
                 const next = nextPick(shown.map(r => r.id), picked, selected, id, e.ctrlKey || e.metaKey, e.shiftKey)
                 setPicked(next)

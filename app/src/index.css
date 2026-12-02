@@ -395,3 +395,27 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--gold2); }
   .graph-head, .commit-row:not(.hist) { grid-template-columns: 130px auto minmax(100px, 1fr) 26px 60px; }
   .commit-row:not(.hist) .stat-cell, .graph-head .stat-cell { display: none; }
 }
+
+/* Sidebar tree */
+.side { font-size: 13px; }
+.side > * { flex: none; }
+.side > .spacer { flex: 1; }
+.sb-filter { position: sticky; top: 0; z-index: 3; padding: 10px 10px 8px; background: var(--bg2); }
+.sb-filter input { width: 100%; padding: 6px 10px; font-size: 12.5px; }
+.sb-section { border-top: 1px solid var(--line); padding: 2px 0 4px; }
+.sb-head { display: flex; align-items: center; gap: 7px; padding: 7px 10px; cursor: pointer; color: var(--muted); font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; user-select: none; }
+.sb-head:hover { color: var(--text); }
+.sb-head .link { margin-left: 0; text-transform: none; letter-spacing: 0; }
+.sb-count { margin-left: auto; padding: 0 7px; border-radius: 99px; background: var(--panel); color: var(--faint); font-size: 10.5px; letter-spacing: 0; }
+.sb-chev { display: inline-flex; flex: none; color: var(--faint); transition: transform .12s; } .sb-chev.open { transform: rotate(90deg); }
+.sb-row { display: flex; align-items: center; gap: 7px; min-height: 26px; padding-right: 8px; cursor: pointer; user-select: none; color: var(--soft); }
+.sb-row:hover { background: var(--panel); color: var(--text); }
+.sb-folder { color: var(--muted); }
+.sb-leaf.current { color: var(--text); font-weight: 700; background: linear-gradient(90deg, color-mix(in srgb, var(--lc) 28%, transparent), transparent); box-shadow: inset 3px 0 var(--lc); }
+.sb-leaf.hidden-ref .sb-name { opacity: .45; }
+.sb-ico { display: inline-flex; flex: none; color: var(--lc, var(--faint)); filter: drop-shadow(0 0 4px color-mix(in srgb, var(--lc, transparent) 70%, transparent)); }
+.sb-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-chip { flex: none; padding: 0 5px; border-radius: 5px; font-size: 10.5px; font-weight: 800; color: var(--lane-3); background: color-mix(in srgb, var(--lane-3) 16%, transparent); }
+.sb-chip.behind { color: var(--lane-5); background: color-mix(in srgb, var(--lane-5) 16%, transparent); }
+.sb-row .vx-eye { flex: none; margin-left: 0; opacity: 0; } .sb-row:hover .vx-eye, .sb-row .vx-eye.off { opacity: 1; }
+.sb-empty { padding: 4px 24px; color: var(--faint); font-size: 12px; }

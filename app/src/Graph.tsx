@@ -52,8 +52,10 @@ function WipRow({ wip, gw, h }: { wip: Wip; gw: number; h: number }) {
 }
 
 /** Windowed commit list: only rows near the viewport are in the DOM, so huge histories stay smooth. Scrolls inside the nearest `.graph`. */
-export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeedMore, dragRow, dropRef, wip, loadStats }: {
+export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeedMore, dragRow, dropRef, wip, loadStats, reveal }: {
   rows: CommitRow[]; gw: number; selected: string | null
+  /** bump `n` to scroll commit `id` into the middle of the view */
+  reveal?: { id: string; n: number } | null
   loadStats?: LoadStats
   picked?: string[]
   wip?: Wip | null
@@ -88,6 +90,12 @@ export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeed
     return () => { sc.removeEventListener('scroll', on); ro.disconnect(); cancelAnimationFrame(raf) }
   }, [compute])
   useEffect(() => { compute() }, [rows.length, h, compute])
+  useEffect(() => {
+    const el = box.current, sc = el?.closest('.graph') as HTMLElement | null
+    const i = reveal ? rows.findIndex(r => r.id === reveal.id) : -1
+    if (!el || !sc || i < 0) return
+    sc.scrollTo({ top: sc.scrollTop + el.getBoundingClientRect().top - sc.getBoundingClientRect().top + i * height.current - sc.clientHeight / 2 })
+  }, [reveal?.n]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const end = Math.min(win.end, rows.length)
   const start = Math.min(win.start, end)
