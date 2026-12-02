@@ -11,8 +11,11 @@ import { useUi } from './ui'
 import { commitWithOpts, fx } from './api_features'
 import { ToolsDialog, type ToolTab } from './ToolsDialog'
 import { CommitExtras } from './ToolsMsg'
+import { AiExplain, AiGenerateButton } from './IntegAi'
 import { CommitNote, SignatureBadge } from './ToolsGit'
 import { CiBadge, HostingModal } from './Hosting'
+import { openInDefaultEditor } from './api_editors'
+import { IssueChips, TrackerIssuesModal } from './TrackerIssues'
 
 type Center =
   | { kind: 'graph' }
@@ -39,6 +42,7 @@ export function RepoView({ path }: { path: string }) {
   const [term, setTerm] = useState<string[] | null>(null)
   const [palette, setPalette] = useState(false)
   const [hosting, setHosting] = useState(false)
+  const [trackerIssues, setTrackerIssues] = useState(false)
   const [rebase, setRebase] = useState<{ base: string; commits: CommitRow[] } | null>(null)
   const [tools, setTools] = useState<ToolTab | null>(null)
   const redo = useRef<string[]>([])
@@ -205,11 +209,13 @@ export function RepoView({ path }: { path: string }) {
       ...(isCurrent ? [] : [{ label: 'Delete', danger: true, run: async () => { if (await confirm(`Delete branch ${name}?`, 'Delete')) act(`Delete ${name}`, () => api.deleteBranch(path, name, false).catch(async (x) => { if (await confirm(String(x) + '\n\nForce delete?', 'Force delete')) return api.deleteBranch(path, name, true); throw x })) } }]),
     ]),
   ])
+  const openEditor = (file?: string) => openInDefaultEditor(path, file).then(id => toast(`Opened in ${id}`)).catch(x => toast(String(x), 'err'))
   const fileMenu = (e: React.MouseEvent, f: FileChange, isStaged: boolean) => menu(e, [
     { label: isStaged ? 'Unstage' : 'Stage', run: () => act(isStaged ? 'Unstage' : 'Stage', () => (isStaged ? api.unstage : api.stage)(path, [f.path]), true) },
     { label: 'View diff', run: () => openDiff(f.path, isStaged) },
     { label: 'Blame', run: () => openBlame(f.path) },
     { label: 'File history', run: () => openHistory(f.path) },
+    { label: 'Open in editor', run: () => openEditor(f.path) },
     { label: 'Ignore this file', run: () => act('Ignore', () => fx.ignoreAdd(path, '/' + f.path, false, f.path), true) },
     ...(isStaged ? [] : ['sep' as const, { label: 'Discard changes…', danger: true, run: async () => { if (await confirm(`Discard all changes to ${f.path}? This cannot be undone.`, 'Discard')) act('Discard', () => api.discard(path, [f.path])) } }]),
   ])
@@ -229,12 +235,14 @@ export function RepoView({ path }: { path: string }) {
     { label: 'Stash changes…', run: doStash },
     { label: 'Pop latest stash', run: () => act('Stash pop', () => api.stashApply(path, 0, true)) },
     { label: 'Undo', run: undo }, { label: 'Redo', run: redoIt },
+    { label: 'Open repo in editor', hint: 'editor', run: () => openEditor() },
     { label: 'Toggle terminal / output', run: () => setTerm(t => (t ? null : [])) },
     { label: 'Update submodules', run: () => act('Update submodules', () => api.submoduleUpdate(path)) },
     { label: 'LFS: list tracked files', run: () => act('LFS files', () => api.lfsFiles(path), true) },
     { label: 'LFS: track pattern…', run: async () => { const p = await ask('Track pattern with Git LFS', { placeholder: '*.psd' }); if (p) act(`LFS track ${p}`, () => api.lfsTrack(path, p)) } },
     { label: 'Add remote…', run: async () => { const n = await ask('Remote name', { initial: 'origin' }); const u = n && await ask('Remote URL'); if (n && u) act('Add remote', () => api.remoteAdd(path, n, u)) } },
     { label: 'Add worktree…', run: async () => { const b = await ask('Branch for the new worktree'); const d = b && await ask('Worktree folder (full path)'); if (b && d) act('Add worktree', () => api.worktreeAdd(path, d, b)) } },
+    { label: 'Tracker issues…', hint: 'Jira / Linear', run: () => setTrackerIssues(true) },
     ...(['gitflow', 'bisect', 'hooks', 'clean', 'ignore', 'templates', 'snippets', 'notes', 'patches', 'signing'] as ToolTab[]).map(t => ({ label: `Tools: ${t}`, hint: 'workflow', run: () => setTools(t) })),
     ...(info?.local ?? []).map(b => ({ label: `Checkout ${b.name}`, hint: 'branch', run: () => act(`Checkout ${b.name}`, () => api.checkout(path, b.name)) })),
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -266,8 +274,10 @@ export function RepoView({ path }: { path: string }) {
         <button className="tb" onClick={() => act('Stash pop', () => api.stashApply(path, 0, true))} disabled={!info?.stashes.length}>⤒ Pop</button>
         <span className="vsep" />
         <button className="tb" onClick={() => setTerm(t => (t ? null : []))}>⌨ Terminal</button>
+        <button className="tb" onClick={() => openEditor()} title="Open this repository in your default editor (set it in Integrations > Editors)">↗ Editor</button>
         <button className="tb" onClick={() => setTools('gitflow')} title="Gitflow, bisect, hooks, clean, ignore, notes, patches, snippets, signing">🛠 Tools</button>
         <button className="tb" onClick={() => setHosting(true)} title="Pull requests, issues and CI on the hosting service">⇄ PRs &amp; Issues</button>
+        <button className="tb" onClick={() => setTrackerIssues(true)} title="My Jira / Linear issues: branch, status, comment">☰ Tracker</button>
         <div className="spacer" />
         {busy && <span className="busy">{busy}…</span>}
         <label className="check vx-opt" title="Show only the current branch in the graph"><input type="checkbox" checked={gv.onlyCurrent} onChange={e => gv.setOnlyCurrent(e.target.checked)} /> Current only</label>
@@ -351,10 +361,12 @@ export function RepoView({ path }: { path: string }) {
           {tab === 'commit' && detail && (
             <div className="card">
               <h3 style={{ fontSize: 14 }}>{detail.message.split('\n')[0]}</h3>
+              <IssueChips text={detail.message} path={path} onChanged={refresh} />
               {detail.message.split('\n').slice(1).join('\n').trim() && <pre className="body">{detail.message.split('\n').slice(1).join('\n').trim()}</pre>}
               <div className="faint">{detail.author} · {ago(detail.time)} · <code>{detail.id.slice(0, 10)}</code> <CiBadge path={path} sha={detail.id} /></div>
               <SignatureBadge path={path} sha={detail.id} />
               <CommitNote path={path} sha={detail.id} />
+              <AiExplain path={path} sha={detail.id} />
               {detail.parents.length > 0 && <div className="faint">Parents: {detail.parents.map(p => <code key={p} className="plink" onClick={() => selectCommit(p)}>{p.slice(0, 7)} </code>)}</div>}
               <h3 style={{ marginTop: 10 }}>{detail.files.length} file{detail.files.length === 1 ? '' : 's'}</h3>
               {detail.files.map(f => (
@@ -376,6 +388,7 @@ export function RepoView({ path }: { path: string }) {
                 onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && (amendOn || (msg.trim() && staged.length))) doCommit() }} />
               <label className="check"><input type="checkbox" checked={amendOn} onChange={e => setAmendOn(e.target.checked)} /> Amend previous commit</label>
               {!amendOn && <CommitExtras path={path} msg={msg} setMsg={setMsg} />}
+              {!amendOn && <AiGenerateButton path={path} msg={msg} setMsg={setMsg} disabled={staged.length === 0} />}
               <button className="btn" disabled={amendOn ? false : !msg.trim() || staged.length === 0} onClick={doCommit}>{amendOn ? 'Amend' : 'Commit'}</button>
             </div>
           </>}
@@ -395,6 +408,7 @@ export function RepoView({ path }: { path: string }) {
       </footer>
 
       {mp && <MergePreview repo={path} source={mp.source} target={mp.target} kind={mp.kind} onClose={() => setMp(null)} onConfirm={() => runPreviewed(mp.source, mp.target, mp.kind)} />}
+      {trackerIssues && <TrackerIssuesModal path={path} onClose={() => setTrackerIssues(false)} onChanged={refresh} />}
       {hosting && <HostingModal path={path} branch={info?.head ?? null} onClose={() => setHosting(false)} />}
       {tools && <ToolsDialog path={path} initial={tools} onClose={() => setTools(null)} onChanged={refresh} />}
       {palette && <Palette items={paletteItems} onClose={() => setPalette(false)} />}

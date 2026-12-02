@@ -254,3 +254,40 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--gold2); }
 .ft-emoji { display: grid; grid-template-columns: repeat(auto-fill, 44px); gap: 6px; }
 .ft-emo { font-size: 22px; padding: 4px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); }
 .ft-emo:hover { border-color: var(--gold2); }
+.ai-panel { display: flex; flex-direction: column; gap: 10px; }
+.ai-panel input:not([type=checkbox]), .ai-panel select { background: var(--bg); color: var(--text); border: 1px solid var(--line2); border-radius: 8px; padding: 5px 8px; font: inherit; min-width: 0; flex: 1; }
+.ai-row { display: flex; align-items: center; gap: 8px; }
+.ai-row > span:first-child { width: 90px; flex: none; color: var(--soft); }
+.ai-notice { border: 1px solid var(--gold2); border-radius: 8px; padding: 8px 10px; background: var(--panel2); }
+.ai-result { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--panel2); margin-top: 6px; }
+.ai-result.bad { border-color: var(--bad); }
+.ai-result pre { white-space: pre-wrap; margin: 0; font: inherit; }
+.ai-btn { white-space: nowrap; }
+.ai-explain { margin: 6px 0; }
+
+/* tk- issue trackers */
+.tk-card { margin-bottom: 10px; } .tk-card input:not([type=checkbox]) { display: block; width: 100%; margin: 6px 0; }
+.tk-actions { gap: 8px; margin-top: 8px; }
+.tk-search { width: 100%; margin: 6px 0 10px; }
+.tk-list { max-height: 52vh; overflow: auto; }
+.tk-row { display: flex; gap: 10px; align-items: center; padding: 8px 4px; border-bottom: 1px solid var(--line); }
+.tk-main { flex: 1; min-width: 0; } .tk-acts { display: flex; gap: 6px; flex-shrink: 0; }
+.tk-key { color: var(--gold); } .tk-err { color: var(--bad); }
+.tk-st-todo { opacity: .8; } .tk-st-progress { color: var(--gold); } .tk-st-done { color: var(--good, var(--gold)); }
+.tk-chips { margin-left: 6px; display: inline-flex; gap: 4px; }
+.tk-chip { font-size: 11px; padding: 0 6px; border-radius: 8px; border: 1px solid var(--gold); color: var(--gold); cursor: pointer; }
+.tk-chip:hover { background: var(--panel2); }
+.tk-desc { max-height: 30vh; overflow: auto; margin-top: 10px; white-space: pre-wrap; }
+
+/* ed- / mcp-: Integrations panels */
+.ed-panel, .mcp-panel { display: grid; gap: 10px; padding: 8px 12px 12px; }
+.ed-list { display: grid; gap: 2px; max-height: 40vh; overflow: auto; }
+.ed-row { display: flex; align-items: center; gap: 10px; padding: 5px 8px; border-radius: 6px; cursor: pointer; min-width: 0; }
+.ed-row:hover { background: var(--bg2); }
+.ed-custom { display: grid; gap: 6px; } .ed-line, .mcp-row { display: flex; gap: 8px; align-items: center; }
+.ed-input { flex: 1; min-width: 0; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+.mcp-code { background: var(--panel2); border: 1px solid var(--line2); border-radius: 6px; padding: 6px 8px; flex: 1; min-width: 0; overflow-x: auto; white-space: pre; user-select: text; }
+.mcp-snippet { margin: 0; max-height: 30vh; overflow: auto; }
+.mcp-seg { padding: 0; flex-wrap: wrap; } .mcp-h { margin-top: 4px; }
+.mcp-tools { display: grid; gap: 4px; max-height: 28vh; overflow: auto; }
+.mcp-tool { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }

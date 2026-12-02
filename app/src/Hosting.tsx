@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from './api'
 import { hx, loadAccounts, saveAccounts, type Account, type CiStatus, type HComment, type HostInfo, type Issue, type LaunchpadData, type LpItem, type Pr, type Provider, type Review } from './api_hosting'
+import { AiPrSuggest } from './IntegAi'
 import { Modal, useUi } from './ui'
 
 const PROVIDERS: { id: Provider; label: string; host: string; tokenHelp: string }[] = [
@@ -160,6 +161,7 @@ export function HostingModal({ path, branch, onClose }: { path: string; branch: 
           </div>
           <input placeholder="Title" value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} />
           <textarea className="hx-text" placeholder="Description" value={form.body} onChange={e => setForm({ ...form, body: e.target.value })} />
+          <AiPrSuggest path={path} head={form.head.trim()} base={form.base.trim()} onUse={(title, body) => setForm(f => ({ ...f, title, body }))} />
           <label className="check"><input type="checkbox" checked={form.draft} onChange={e => setForm({ ...form, draft: e.target.checked })} /> Draft</label>
           <div className="row"><button className="btn" style={{ width: 'auto', margin: 0, padding: '7px 18px' }} disabled={!form.title.trim() || !form.head.trim() || !form.base.trim() || !!busy}
             onClick={() => run('Creating', async () => { const p = await hx.prCreate(path, form.title, form.body, form.head.trim(), form.base.trim(), form.draft); toast(`Created #${p.number}`); setTab('pr'); setForm({ ...form, title: '', body: '' }) }, false)}>Create pull request</button></div>

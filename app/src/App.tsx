@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, inTauri } from './api'
 import { CloneDialog } from './CloneDialog'
 import { LaunchpadModal } from './Hosting'
+import { IntegrationsDialog } from './Integrations'
 import { RepoView } from './RepoView'
 import { UiProvider, useUi } from './ui'
 import { Handle, SettingsDialog, UpdateBanner, useSettings, useUpdater } from './Settings'
@@ -32,6 +33,7 @@ function Shell() {
   const [active, setActive] = useState<string | null>(paths[0] ?? null)
   const [clone, setClone] = useState(false)
   const [launchpad, setLaunchpad] = useState(false)
+  const [integ, setInteg] = useState(false)
   const [showWs, setShowWs] = useState(false)
   const [showSet, setShowSet] = useState(false)
   const [st, upd] = useSettings()
@@ -77,6 +79,7 @@ function Shell() {
         <span className="spacer" />
         <button className="tab" onClick={() => upd({ sideOpen: !st.sideOpen })} title="Toggle left panel">{st.sideOpen ? '◧' : '▯'}</button>
         <button className="tab" onClick={() => upd({ detailOpen: !st.detailOpen })} title="Toggle right panel">{st.detailOpen ? '◨' : '▯'}</button>
+        <button className="tab" onClick={() => setInteg(true)} title="Connect code hosts, issue trackers, editors and AI agents">🔌 Integrations</button>
         <button className="tab" onClick={() => setShowSet(true)} title="Settings">⚙</button>
       </header>
       <UpdateBanner u={updater} />
@@ -93,6 +96,7 @@ function Shell() {
       {showWs && <WorkspaceDialog ws={ws} setWs={setWs} open={p => { setActive(p) }} onClose={() => setShowWs(false)} />}
       {showSet && <SettingsDialog s={st} upd={upd} u={updater} onClose={() => setShowSet(false)} />}
       {clone && <CloneDialog onClose={() => setClone(false)} onOpen={add} />}
+      {integ && <IntegrationsDialog onClose={() => setInteg(false)} />}
       {launchpad && <LaunchpadModal localRepos={paths} onOpen={add} onClose={() => setLaunchpad(false)} />}
     </div>
   )

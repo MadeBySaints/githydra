@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ago, type CommitRow, type RefLabel } from './api'
 import type { MenuItem } from './ui'
 import { windowRange, type Win } from './vxlogic'
+import { IssueChips } from './TrackerIssues'
 
 const COLORS = ['#f2c35b', '#5ee0ff', '#c69bff', '#5be38c', '#ff8fa3', '#ffb53a', '#7aa2ff']
 const LANE_W = 14, ROW_H = 40, PAD = 14
@@ -83,7 +84,7 @@ export function GraphList({ rows, gw, selected, onSelect, onMenu, onNeedMore, dr
         <div key={r.id} className={'commit-row' + (r.id === selected ? ' selected' : '')} onClick={() => onSelect(r.id)} onContextMenu={e => onMenu(e, r)} {...dragRow?.(r)}>
           <span className="refs">{r.refs.map(x => <span key={x.kind + x.name} className={'badge ' + x.kind + (x.head ? ' head' : '')} {...(x.kind !== 'tag' ? dropRef?.(x) : {})}>{x.name}</span>)}</span>
           {gw > 0 ? <GraphCell row={r} width={gw} /> : <span />}
-          <span className="msg" title={r.summary}>{r.summary}</span>
+          <span className="msg" title={r.summary}>{r.summary}<IssueChips text={r.summary} /></span>
           <span className="author">{r.author}</span><span className="when">{ago(r.time)}</span>
         </div>
       ))}

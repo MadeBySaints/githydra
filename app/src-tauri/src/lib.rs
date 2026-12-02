@@ -8,6 +8,10 @@ mod provider;
 mod hosting;
 mod features;
 mod viewx;
+mod trackers;
+mod editors;
+mod mcp;
+mod ai;
 
 use git2::{BranchType, DiffFormat, DiffOptions, ErrorCode, Repository, Status, StatusOptions};
 use serde::Serialize;
@@ -234,6 +238,10 @@ fn diff_file(path: String, file: String, staged: bool) -> Res<String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // `githydra mcp`: stdio MCP server, no window.
+    if mcp::run_if_requested() {
+        return;
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
@@ -271,6 +279,12 @@ pub fn run() {
             features::patch_create, features::patch_save, features::patch_apply, features::patch_apply_text,
             viewx::commit_log_page, viewx::merge_preview, viewx::push_branch, viewx::read_blob,
             viewx::diff_file_ws, viewx::commit_file_diff_ws, viewx::write_text_file,
+            trackers::tracker_connect, trackers::tracker_test, trackers::tracker_has, trackers::tracker_disconnect,
+            trackers::tracker_my_issues, trackers::tracker_search, trackers::tracker_get, trackers::tracker_transitions,
+            trackers::tracker_transition, trackers::tracker_comment,
+            editors::editors_detect, editors::editor_open, editors::editor_test,
+            mcp::mcp_exe_path, mcp::mcp_tools,
+            ai::ai_key_set, ai::ai_key_has, ai::ai_key_delete, ai::ai_test, ai::ai_commit_message, ai::ai_explain_commit, ai::ai_pr_text,
             provider::token_set, provider::token_has, provider::token_delete, provider::list_repos
         ])
         .run(tauri::generate_context!())
