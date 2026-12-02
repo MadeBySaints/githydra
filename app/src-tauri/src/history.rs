@@ -79,6 +79,17 @@ pub fn apply_commits(path: String, shas: Vec<String>, revert: bool) -> Res<Strin
     git(&path, &args)
 }
 
+/// Put one file in the working tree back to how it was at `sha` (or just before it). The index is left alone.
+#[tauri::command(async)]
+pub fn restore_file(path: String, sha: String, file: String, before: bool) -> Res<()> {
+    let mut id = commit_id(&path, &sha)?;
+    if before {
+        id = commit_id(&path, &format!("{id}^")).map_err(|_| "This is the first commit; there is nothing before it".to_string())?;
+    }
+    let source = format!("--source={id}");
+    git(&path, &["--literal-pathspecs", "restore", &source, "--worktree", "--", &file]).map(|_| ())
+}
+
 #[tauri::command(async)]
 pub fn compare_file(path: String, a: String, b: String, file: String) -> Res<String> {
     let (a, b) = (commit_id(&path, &a)?, commit_id(&path, &b)?);
@@ -173,6 +184,24 @@ pub(crate) mod tests {
         git(&p, &["merge", "-q", "--no-ff", "--no-edit", "other"]).unwrap();
         assert!(rebase_range(p.clone(), base).unwrap_err().contains("merge"));
         assert!(apply_commits(p, vec![], false).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn restore_a_file_from_history() {
+        let (p, dir) = init("restore");
+        let first = commit_file(&p, &dir, "a.txt", "old\n", "first");
+        let second = commit_file(&p, &dir, "a.txt", "new\n", "second");
+        let read = || std::fs::read_to_string(dir.join("a.txt")).unwrap();
+        restore_file(p.clone(), second.clone(), "a.txt".into(), true).unwrap();
+        assert_eq!(read(), "old\n");
+        restore_file(p.clone(), second, "a.txt".into(), false).unwrap();
+        assert_eq!(read(), "new\n");
+        restore_file(p.clone(), first.clone(), "a.txt".into(), false).unwrap();
+        assert_eq!(read(), "old\n");
+        assert!(git(&p, &["diff", "--cached", "--name-only"]).unwrap().is_empty(), "index untouched");
+        assert!(restore_file(p.clone(), first.clone(), "a.txt".into(), true).is_err());
+        assert!(restore_file(p, first, "nope.txt".into(), false).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -266,7 +266,7 @@ pub fn run() {
             ops::submodules, ops::submodule_update, ops::worktrees, ops::worktree_add, ops::worktree_remove,
             ops::lfs_files, ops::lfs_track, ops::terminal_run,
             remotes::remote_list, remotes::tag_push, remotes::remote_ref_delete, remotes::remote_set_url, remotes::remote_rename, remotes::push_to, remotes::set_upstream, remotes::auto_fetch, remotes::refs_stamp,
-            history::search_history, history::compare, history::compare_file, history::rebase_range, history::apply_commits,
+            history::search_history, history::compare, history::compare_file, history::rebase_range, history::apply_commits, history::restore_file,
             hosting::hosting_info, hosting::hosting_set_kind, hosting::hosting_whoami, hosting::hosting_open_url,
             hosting::pr_list, hosting::pr_get, hosting::pr_comments, hosting::pr_reviews, hosting::pr_create,
             hosting::pr_comment, hosting::pr_merge, hosting::pr_close,

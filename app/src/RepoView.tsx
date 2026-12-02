@@ -277,6 +277,10 @@ export function RepoView({ path }: { path: string }) {
     ...remoteList.map(r => ({ label: `Fetch ${r.name}`, run: () => act(`Fetch ${r.name}`, () => api.fetch(path, r.name), true) })),
   ]
   const pushToItems: MenuItem[] = remoteList.length > 1 ? remoteList.map(r => ({ label: `Push current branch to ${r.name}`, run: () => act(`Push to ${r.name}`, () => rm.pushTo(path, r.name), true) })) : []
+  const restore = async (sha: string, file: string, before: boolean) => {
+    const when = before ? `before ${sha.slice(0, 7)}` : `at ${sha.slice(0, 7)}`
+    if (await confirm(`Restore ${file} to how it was ${when}? Uncommitted changes to this file are overwritten.`, 'Restore')) act(`Restore ${file}`, () => hist.restoreFile(path, sha, file, before))
+  }
   const openEditor = (file?: string) => openInDefaultEditor(path, file).then(id => toast(`Opened in ${id}`)).catch(x => toast(String(x), 'err'))
   const fileMenu = (e: React.MouseEvent, f: FileChange, isStaged: boolean) => menu(e, [
     { label: isStaged ? 'Unstage' : 'Stage', run: () => act(isStaged ? 'Unstage' : 'Stage', () => (isStaged ? api.unstage : api.stage)(path, [f.path]), true) },
@@ -420,7 +424,7 @@ export function RepoView({ path }: { path: string }) {
           {center.kind === 'blame' && <div className="diff"><div className="diff-head"><b>Blame · {center.file}</b><button className="tab" style={{ marginLeft: 'auto' }} onClick={() => setCenter({ kind: 'graph' })}>Close ×</button></div>
             {center.lines.map((l, i) => <div key={i} className="blame-row" onClick={() => selectCommit(l.sha)}><code>{l.sha.slice(0, 7)}</code><span className="author">{l.author}</span><span className="when">{ago(l.time)}</span><pre>{l.text || ' '}</pre></div>)}</div>}
           {center.kind === 'history' && <div className="diff"><div className="diff-head"><b>History · {center.file}</b><button className="tab" style={{ marginLeft: 'auto' }} onClick={() => setCenter({ kind: 'graph' })}>Close ×</button></div>
-            {center.entries.map(h => <div key={h.sha} className="commit-row hist" onClick={() => { selectCommit(h.sha); openCommitDiff(h.sha, center.file) }}><code>{h.sha.slice(0, 7)}</code><span className="msg">{h.summary}</span><span className="author">{h.author}</span><span className="when">{ago(h.time)}</span></div>)}</div>}
+            {center.entries.map(h => <div key={h.sha} className="commit-row hist" title="Click for the diff · right-click to restore" onContextMenu={e => menu(e, [{ label: 'Restore this version…', danger: true, run: () => restore(h.sha, center.file, false) }])} onClick={() => { selectCommit(h.sha); openCommitDiff(h.sha, center.file) }}><code>{h.sha.slice(0, 7)}</code><span className="msg">{h.summary}</span><span className="author">{h.author}</span><span className="when">{ago(h.time)}</span></div>)}</div>}
           {center.kind === 'compare' && <CompareView key={center.a.rev + center.b.rev} path={path} a={center.a} b={center.b} onSelect={selectCommit} onClose={() => setCenter({ kind: 'graph' })} />}
           {center.kind === 'graph' && <>
             {found && <div className="found-bar">{found.label}<button className="link" onClick={() => { setFound(null); setQuery('') }}>Clear</button></div>}
@@ -455,7 +459,7 @@ export function RepoView({ path }: { path: string }) {
               {detail.parents.length > 0 && <div className="faint">Parents: {detail.parents.map(p => <code key={p} className="plink" onClick={() => selectCommit(p)}>{p.slice(0, 7)} </code>)}</div>}
               <h3 style={{ marginTop: 10 }}>{detail.files.length} file{detail.files.length === 1 ? '' : 's'}</h3>
               {detail.files.map(f => (
-                <div key={f.path} className="file" onClick={() => openCommitDiff(detail.id, f.path)} onContextMenu={e => menu(e, [{ label: 'Blame', run: () => openBlame(f.path) }, { label: 'File history', run: () => openHistory(f.path) }])}>
+                <div key={f.path} className="file" onClick={() => openCommitDiff(detail.id, f.path)} onContextMenu={e => menu(e, [{ label: 'Blame', run: () => openBlame(f.path) }, { label: 'File history', run: () => openHistory(f.path) }, 'sep', { label: 'Restore this version…', danger: true, run: () => restore(detail.id, f.path, false) }, { label: 'Restore the version before this commit…', danger: true, run: () => restore(detail.id, f.path, true) }])}>
                   <span className={'m ' + (f.status === 'A' ? 'a' : f.status === 'D' ? 'd' : 'mod')}>{f.status}</span>
                   <span className="fname">{f.path}</span><span className="stat"><i className="p">+{f.additions}</i> <i className="n">−{f.deletions}</i></span>
                 </div>
