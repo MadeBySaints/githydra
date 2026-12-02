@@ -14,5 +14,6 @@ export const aiApi = {
   commitMessage: (path: string, c: AiConfig) => invoke<AiText>('ai_commit_message', { path, cfg: cfg(c), conventional: c.conventional }),
   explainCommit: (path: string, c: AiConfig, sha: string) => invoke<AiText>('ai_explain_commit', { path, cfg: cfg(c), sha }),
   compose: (path: string, c: AiConfig, files: string[]) => invoke<AiText>('ai_compose', { path, cfg: cfg(c), files, conventional: c.conventional }),
+  conflict: (c: AiConfig, file: string, before: string, ours: string, theirs: string, after: string) => invoke<AiText>('ai_conflict', { cfg: cfg(c), file, before, ours, theirs, after }),
   prText: (path: string, c: AiConfig, base: string, head: string) => invoke<AiPr>('ai_pr_text', { path, cfg: cfg(c), base, head }),
 }

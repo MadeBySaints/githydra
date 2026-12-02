@@ -337,3 +337,6 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--gold2); }
 .compose-files { max-height: 220px; overflow: auto; }
 .compose-files select { background: var(--bg); color: var(--text); border: 1px solid var(--line2); border-radius: 6px; font: inherit; font-size: 12px; }
 .compose-draft textarea { background: var(--bg); color: var(--text); border: 1px solid var(--line2); border-radius: 8px; padding: 6px 8px; font: inherit; }
+
+.conflict .side.idea { grid-column: 1 / -1; }
+.conf.high { color: var(--good); } .conf.medium { color: var(--warn); } .conf.low { color: var(--bad); }

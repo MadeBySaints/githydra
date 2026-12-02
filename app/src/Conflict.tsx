@@ -1,7 +1,11 @@
 import { useMemo, useState } from 'react'
+import { aiApi } from './api_ai'
+import { AI_SETUP_HINT, configProblem, loadConfig } from './ailogic'
+import { parseSuggestion, type Suggestion } from './conflictai'
+import { useUi } from './ui'
 
 export type Seg = { text: string } | { ours: string; theirs: string; oursLabel: string; theirsLabel: string }
-type Choice = 'ours' | 'theirs' | 'both'
+type Choice = 'ours' | 'theirs' | 'both' | { custom: string }
 
 /** Split a file with git conflict markers into plain text and conflict blocks. diff3 base sections are ignored. */
 export const detectEol = (src: string) => (src.includes('\r\n') ? '\r\n' : '\n')
@@ -43,7 +47,7 @@ export function compose(segs: Seg[], choices: (Choice | undefined)[], eol = '\n'
   for (const s of segs) {
     if ('text' in s) { parts.push(s.text); continue }
     const ch = choices[c++]
-    parts.push(ch === 'ours' ? s.ours : ch === 'theirs' ? s.theirs : `${s.ours}${eol}${s.theirs}`)
+    parts.push(ch === 'ours' ? s.ours : ch === 'theirs' ? s.theirs : typeof ch === 'object' ? ch.custom.split(/\r?\n/).join(eol) : `${s.ours}${eol}${s.theirs}`)
   }
   return parts.join(eol)
 }
@@ -55,6 +59,23 @@ export function ConflictView({ file, source, onSave, onSide, onClose }: {
   const segs = useMemo(() => parseConflicts(source), [source])
   const total = segs.filter(s => 'ours' in s).length
   const [choices, setChoices] = useState<(Choice | undefined)[]>([])
+  const { confirm, toast } = useUi()
+  const [ideas, setIdeas] = useState<Record<number, Suggestion | 'busy'>>({})
+  const suggest = async (i: number, idx: number) => {
+    const s = segs[i]
+    if (!('ours' in s)) return
+    const cfg = loadConfig()
+    const problem = configProblem(cfg, await aiApi.keyHas(cfg.provider).catch(() => false))
+    if (problem) { toast(`${problem}. ${AI_SETUP_HINT}`, 'err'); return }
+    if (!(await confirm(`Send this conflict from ${file}, with some surrounding lines, to your AI provider?`, 'Send'))) return
+    const around = (k: number) => { const x = segs[k]; return x && 'text' in x ? x.text : '' }
+    setIdeas(p => ({ ...p, [idx]: 'busy' }))
+    try {
+      const r = await aiApi.conflict(cfg, file, around(i - 1), s.ours, s.theirs, around(i + 1))
+      const idea = parseSuggestion(r.text)
+      setIdeas(p => ({ ...p, [idx]: idea }))
+    } catch (x) { toast(String(x), 'err'); setIdeas(p => { const n = { ...p }; delete n[idx]; return n }) }
+  }
   const decided = choices.filter(Boolean).length
   let n = -1
   return (
@@ -83,6 +104,16 @@ export function ConflictView({ file, source, onSave, onSide, onClose }: {
               <pre>{s.theirs || ' '}</pre>
             </div>
             <button className="link both" onClick={() => pick('both')}>Keep both</button>
+            <button className="link both" disabled={ideas[idx] === 'busy'} onClick={() => suggest(i, idx)}>{ideas[idx] === 'busy' ? 'Thinking…' : '✨ Suggest a resolution'}</button>
+            {(() => {
+              const idea = ideas[idx]
+              if (!idea || idea === 'busy') return null
+              const used = typeof ch === 'object' && ch.custom === idea.resolution
+              return <div className={'side idea' + (used ? ' chosen' : '')}>
+                <div className="label">Suggestion · <span className={'conf ' + idea.confidence}>{idea.confidence} confidence</span><button className="link" onClick={() => pick({ custom: idea.resolution })}>Use this</button></div>
+                <pre>{idea.resolution || '(remove both)'}</pre>{idea.explanation && <div className="faint">{idea.explanation}</div>}
+              </div>
+            })()}
           </div>
         )
       })}
