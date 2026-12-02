@@ -37,6 +37,18 @@
     ],
     "android": {
       "debugApplicationIdSuffix": ".debug"
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEE5NDUwN0QyN0E4RDQyMkMKUldRc1FvMTYwZ2RGcWNjRzNpUWo3cDl1S2VUZzZLUDF3cGFkVlk4MXhmMy9LdTJuMHJkRTVpOUoK",
+      "endpoints": [
+        "https://github.com/MadeBySaints/githydra/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }

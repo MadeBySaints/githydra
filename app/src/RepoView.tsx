@@ -2,14 +2,21 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ago, api, type BlameLine, type CommitDetail, type CommitRow, type FileChange, type HistoryEntry, type RepoInfo, type Submodule, type Worktree } from './api'
 import { ConflictView } from './Conflict'
 import { DiffView, type DiffMode } from './Diff'
-import { GraphCell, graphWidth } from './Graph'
+import { dragProps, dropMenuItems, dropProps, GraphList, graphWidth, PAGE_SIZE, useGraphView, VisToggle, type DragPayload, type DropTarget } from './Graph'
+import { vx } from './api_viewx'
+import { MergePreview } from './MergePreview'
 import { Palette, type PaletteItem } from './Palette'
 import { RebaseDialog } from './Rebase'
 import { useUi } from './ui'
+import { commitWithOpts, fx } from './api_features'
+import { ToolsDialog, type ToolTab } from './ToolsDialog'
+import { CommitExtras } from './ToolsMsg'
+import { CommitNote, SignatureBadge } from './ToolsGit'
+import { CiBadge, HostingModal } from './Hosting'
 
 type Center =
   | { kind: 'graph' }
-  | { kind: 'diff'; title: string; text: string; mode: DiffMode; file?: string }
+  | { kind: 'diff'; title: string; text: string; mode: DiffMode; file?: string; sha?: string }
   | { kind: 'conflict'; file: string; source: string }
   | { kind: 'blame'; file: string; lines: BlameLine[] }
   | { kind: 'history'; file: string; entries: HistoryEntry[] }
@@ -31,17 +38,25 @@ export function RepoView({ path }: { path: string }) {
   const [busy, setBusy] = useState('')
   const [term, setTerm] = useState<string[] | null>(null)
   const [palette, setPalette] = useState(false)
+  const [hosting, setHosting] = useState(false)
   const [rebase, setRebase] = useState<{ base: string; commits: CommitRow[] } | null>(null)
+  const [tools, setTools] = useState<ToolTab | null>(null)
   const redo = useRef<string[]>([])
+  const gv = useGraphView(path)
+  const [hasMore, setHasMore] = useState(false)
+  const loading = useRef(false)
+  const rowsLen = useRef(0); rowsLen.current = rows.length
+  const [mp, setMp] = useState<{ source: string; target: string; kind: 'merge' | 'rebase' } | null>(null)
 
   const log = useCallback((line: string) => setTerm(t => [...(t ?? []), line].slice(-300)), [])
 
   const refresh = useCallback(async () => {
     try {
-      const [i, r, f, s, w] = await Promise.all([api.openRepo(path), api.log(path), api.status(path), api.submodules(path).catch(() => []), api.worktrees(path).catch(() => [])])
-      setInfo(i); setRows(r); setFiles(f); setSubs(s); setTrees(w)
+      const want = Math.max(PAGE_SIZE, rowsLen.current)
+      const [i, r, f, s, w] = await Promise.all([api.openRepo(path), vx.logPage(path, 0, want, gv.hidden, gv.onlyCurrent), api.status(path), api.submodules(path).catch(() => []), api.worktrees(path).catch(() => [])])
+      setInfo(i); setRows(r); setHasMore(r.length >= want); setFiles(f); setSubs(s); setTrees(w)
     } catch (x) { toast(String(x), 'err') }
-  }, [path, toast])
+  }, [path, toast, gv.hidden, gv.onlyCurrent])
   useEffect(() => { refresh() }, [refresh])
   useEffect(() => {
     const t = setInterval(() => api.status(path).then(setFiles).catch(() => {}), 3000)
@@ -68,12 +83,45 @@ export function RepoView({ path }: { path: string }) {
   const conflicts = files.filter(f => f.unstaged === '!')
   const current = info?.local.find(b => b.current)
 
+  /** Lazy paging: append the next page of the commit log (called by the virtualized graph near its end). */
+  const loadMore = useCallback(async () => {
+    if (loading.current || !hasMore) return
+    loading.current = true
+    try {
+      const r = await vx.logPage(path, rowsLen.current, PAGE_SIZE, gv.hidden, gv.onlyCurrent)
+      setRows(old => (old.length === rowsLen.current ? [...old, ...r] : old)); setHasMore(r.length >= PAGE_SIZE)
+    } catch (x) { toast(String(x), 'err') } finally { loading.current = false }
+  }, [path, hasMore, gv.hidden, gv.onlyCurrent, toast])
+
+  // ---- drag and drop / previewed merge ----
+  const onDrop = (p: DragPayload, t: DropTarget, e: React.DragEvent) => {
+    const items = dropMenuItems({
+      confirm,
+      preview: (source, target, kind) => setMp({ source, target, kind }),
+      pushBranch: (b, r) => act(`Push ${b} to ${r}`, () => vx.pushBranch(path, b, r)),
+      cherryPickOnto: async (id, short, branch) => {
+        const msg = branch === info?.head ? `Cherry-pick ${short} onto ${branch}?` : `Check out ${branch}, then cherry-pick ${short} onto it?`
+        if (await confirm(msg, 'Cherry-pick')) act(`Cherry-pick ${short} onto ${branch}`, async () => { if (branch !== info?.head) await api.checkout(path, branch); return api.cherryPick(path, id) })
+      },
+    }, p, t)
+    if (!items.length) { toast('Nothing to do for that drop', 'err'); return }
+    menu(e, items)
+  }
+  const runPreviewed = (source: string, target: string, kind: 'merge' | 'rebase') => {
+    setMp(null)
+    if (kind === 'merge') act(`Merge ${source} into ${target}`, async () => { if (target !== info?.head) await api.checkout(path, target); return api.merge(path, source) })
+    else act(`Rebase ${source} onto ${target}`, async () => { if (source !== info?.head) await api.checkout(path, source); return api.rebase(path, target) })
+  }
+  const visKey = (kind: 'branch' | 'remote' | 'tag', n: string) => `${kind}:${n}`
+  const allKeys = [...(info?.local ?? []).map(b => visKey('branch', b.name)), ...(info?.remotes ?? []).map(r => visKey('remote', r)), ...(info?.tags ?? []).map(t => visKey('tag', t))]
+  const eye = (kind: 'branch' | 'remote' | 'tag', n: string) => <VisToggle hidden={gv.isHidden(visKey(kind, n))} onToggle={() => gv.toggle(visKey(kind, n))} onSolo={() => gv.solo(visKey(kind, n), allKeys)} />
+
   // ---- viewers ----
   const openDiff = async (file: string, isStaged: boolean) => {
     try { setCenter({ kind: 'diff', title: file, text: await api.diff(path, file, isStaged), mode: isStaged ? 'staged' : 'unstaged', file }) } catch (x) { toast(String(x), 'err') }
   }
   const openCommitDiff = async (sha: string, file: string) => {
-    try { setCenter({ kind: 'diff', title: `${file} @ ${sha.slice(0, 7)}`, text: await api.commitFileDiff(path, sha, file), mode: 'commit', file }) } catch (x) { toast(String(x), 'err') }
+    try { setCenter({ kind: 'diff', title: `${file} @ ${sha.slice(0, 7)}`, text: await api.commitFileDiff(path, sha, file), mode: 'commit', file, sha }) } catch (x) { toast(String(x), 'err') }
   }
   const openBlame = async (file: string) => { try { setCenter({ kind: 'blame', file, lines: await api.blame(path, file) }) } catch (x) { toast(String(x), 'err') } }
   const openHistory = async (file: string) => { try { setCenter({ kind: 'history', file, entries: await api.fileHistory(path, file) }) } catch (x) { toast(String(x), 'err') } }
@@ -111,7 +159,7 @@ export function RepoView({ path }: { path: string }) {
   }, true)
   const doCommit = () => {
     if (amendOn) act('Amend commit', async () => { await api.amend(path, msg || undefined); setMsg(''); setAmendOn(false) })
-    else act('Commit', async () => { await api.commit(path, msg); setMsg('') })
+    else act('Commit', async () => { await commitWithOpts(path, msg); setMsg('') })
   }
   const tagHere = async (sha: string) => {
     const name = await ask('Tag name', { placeholder: 'v1.0.0' })
@@ -146,10 +194,12 @@ export function RepoView({ path }: { path: string }) {
   const branchMenu = (e: React.MouseEvent, name: string, isCurrent: boolean, remote = false) => menu(e, [
     { label: 'Checkout', run: () => act(`Checkout ${name}`, () => api.checkout(path, name)) },
     ...(isCurrent ? [] : [
+      { label: `Preview merge into ${info?.head ?? 'current'}…`, run: () => info?.head && setMp({ source: name, target: info.head, kind: 'merge' }) },
       { label: `Merge into ${info?.head ?? 'current'}`, run: () => act(`Merge ${name}`, () => api.merge(path, name)) },
       { label: `Rebase ${info?.head ?? 'current'} onto this`, run: () => act(`Rebase onto ${name}`, () => api.rebase(path, name)) },
     ]),
     { label: 'Create branch from here…', run: () => newBranch(name) },
+    { label: 'Show only this in graph', run: () => gv.solo(visKey(remote ? 'remote' : 'branch', name), allKeys) },
     ...(remote ? [] : ['sep' as const,
       { label: 'Rename…', run: async () => { const n = await ask('Rename branch', { initial: name }); if (n) act(`Rename ${name}`, () => api.renameBranch(path, name, n)) } },
       ...(isCurrent ? [] : [{ label: 'Delete', danger: true, run: async () => { if (await confirm(`Delete branch ${name}?`, 'Delete')) act(`Delete ${name}`, () => api.deleteBranch(path, name, false).catch(async (x) => { if (await confirm(String(x) + '\n\nForce delete?', 'Force delete')) return api.deleteBranch(path, name, true); throw x })) } }]),
@@ -160,6 +210,7 @@ export function RepoView({ path }: { path: string }) {
     { label: 'View diff', run: () => openDiff(f.path, isStaged) },
     { label: 'Blame', run: () => openBlame(f.path) },
     { label: 'File history', run: () => openHistory(f.path) },
+    { label: 'Ignore this file', run: () => act('Ignore', () => fx.ignoreAdd(path, '/' + f.path, false, f.path), true) },
     ...(isStaged ? [] : ['sep' as const, { label: 'Discard changes…', danger: true, run: async () => { if (await confirm(`Discard all changes to ${f.path}? This cannot be undone.`, 'Discard')) act('Discard', () => api.discard(path, [f.path])) } }]),
   ])
 
@@ -184,6 +235,7 @@ export function RepoView({ path }: { path: string }) {
     { label: 'LFS: track pattern…', run: async () => { const p = await ask('Track pattern with Git LFS', { placeholder: '*.psd' }); if (p) act(`LFS track ${p}`, () => api.lfsTrack(path, p)) } },
     { label: 'Add remote…', run: async () => { const n = await ask('Remote name', { initial: 'origin' }); const u = n && await ask('Remote URL'); if (n && u) act('Add remote', () => api.remoteAdd(path, n, u)) } },
     { label: 'Add worktree…', run: async () => { const b = await ask('Branch for the new worktree'); const d = b && await ask('Worktree folder (full path)'); if (b && d) act('Add worktree', () => api.worktreeAdd(path, d, b)) } },
+    ...(['gitflow', 'bisect', 'hooks', 'clean', 'ignore', 'templates', 'snippets', 'notes', 'patches', 'signing'] as ToolTab[]).map(t => ({ label: `Tools: ${t}`, hint: 'workflow', run: () => setTools(t) })),
     ...(info?.local ?? []).map(b => ({ label: `Checkout ${b.name}`, hint: 'branch', run: () => act(`Checkout ${b.name}`, () => api.checkout(path, b.name)) })),
   // eslint-disable-next-line react-hooks/exhaustive-deps
   ], [info, path])
@@ -214,8 +266,12 @@ export function RepoView({ path }: { path: string }) {
         <button className="tb" onClick={() => act('Stash pop', () => api.stashApply(path, 0, true))} disabled={!info?.stashes.length}>⤒ Pop</button>
         <span className="vsep" />
         <button className="tb" onClick={() => setTerm(t => (t ? null : []))}>⌨ Terminal</button>
+        <button className="tb" onClick={() => setTools('gitflow')} title="Gitflow, bisect, hooks, clean, ignore, notes, patches, snippets, signing">🛠 Tools</button>
+        <button className="tb" onClick={() => setHosting(true)} title="Pull requests, issues and CI on the hosting service">⇄ PRs &amp; Issues</button>
         <div className="spacer" />
         {busy && <span className="busy">{busy}…</span>}
+        <label className="check vx-opt" title="Show only the current branch in the graph"><input type="checkbox" checked={gv.onlyCurrent} onChange={e => gv.setOnlyCurrent(e.target.checked)} /> Current only</label>
+        {gv.hidden.length > 0 && <button className="tb" onClick={gv.showAll} title="Some branches are hidden from the graph">Show all ({gv.hidden.length} hidden)</button>}
         <input className="search" placeholder="Search commits (message, author, sha, branch)" value={query} onChange={e => setQuery(e.target.value)} />
         <button className="tb" onClick={() => setPalette(true)} title="Command palette (Ctrl+K)">⌘K</button>
       </div>
@@ -234,19 +290,19 @@ export function RepoView({ path }: { path: string }) {
         <aside className="side">
           <div className="section"><h3>Local</h3>
             {info?.local.map(b => (
-              <div key={b.name} className={'item' + (b.current ? ' current' : '')} onDoubleClick={() => !b.current && act(`Checkout ${b.name}`, () => api.checkout(path, b.name))} onContextMenu={e => branchMenu(e, b.name, b.current)}>
-                <span className="dot" /><span className="ellipsis">{b.name}</span>
+              <div key={b.name} className={'item' + (b.current ? ' current' : '')} {...dragProps({ type: 'branch', name: b.name, remote: false })} {...dropProps({ name: b.name, remote: false }, onDrop)} onDoubleClick={() => !b.current && act(`Checkout ${b.name}`, () => api.checkout(path, b.name))} onContextMenu={e => branchMenu(e, b.name, b.current)}>
+                <span className="dot" /><span className="ellipsis">{b.name}</span>{eye('branch', b.name)}
                 {(b.ahead > 0 || b.behind > 0) && <span className="count">{b.ahead}↑ {b.behind}↓</span>}
               </div>
             ))}
           </div>
           <div className="section"><h3>Remote</h3>
-            {info?.remotes.map(r => <div key={r} className="item" onDoubleClick={() => act(`Checkout ${r}`, () => api.checkout(path, r))} onContextMenu={e => branchMenu(e, r, false, true)}><span className="dot" /><span className="ellipsis">{r}</span></div>)}
+            {info?.remotes.map(r => <div key={r} className="item" {...dragProps({ type: 'branch', name: r, remote: true })} {...dropProps({ name: r, remote: true }, onDrop)} onDoubleClick={() => act(`Checkout ${r}`, () => api.checkout(path, r))} onContextMenu={e => branchMenu(e, r, false, true)}><span className="dot" /><span className="ellipsis">{r}</span>{eye('remote', r)}</div>)}
             {info && info.remotes.length === 0 && <div className="faint item">No remotes</div>}
           </div>
           <div className="section"><h3>Tags</h3>
             {info?.tags.map(t => <div key={t} className="item" onDoubleClick={() => act(`Checkout ${t}`, () => api.checkout(path, t))}
-              onContextMenu={e => menu(e, [{ label: 'Checkout', run: () => act(`Checkout ${t}`, () => api.checkout(path, t)) }, { label: 'Delete tag', danger: true, run: () => act(`Delete tag ${t}`, () => api.tagDelete(path, t)) }])}><span className="dot" /><span className="ellipsis">{t}</span></div>)}
+              onContextMenu={e => menu(e, [{ label: 'Checkout', run: () => act(`Checkout ${t}`, () => api.checkout(path, t)) }, { label: 'Delete tag', danger: true, run: () => act(`Delete tag ${t}`, () => api.tagDelete(path, t)) }])}><span className="dot" /><span className="ellipsis">{t}</span>{eye('tag', t)}</div>)}
           </div>
           <div className="section"><h3>Stashes</h3>
             {info?.stashes.map((s, i) => <div key={i} className="item" onContextMenu={e => menu(e, [
@@ -269,6 +325,7 @@ export function RepoView({ path }: { path: string }) {
         <section className="graph">
           {center.kind === 'diff' && <DiffView title={center.title} text={center.text} mode={center.mode} onClose={() => setCenter({ kind: 'graph' })}
             onApply={center.mode === 'commit' ? undefined : applyPatch}
+            repo={path} file={center.file} sha={center.sha} onChanged={refresh}
             extra={center.file && <><button className="link" onClick={() => openBlame(center.file!)}>Blame</button><button className="link" onClick={() => openHistory(center.file!)}>History</button></>} />}
           {center.kind === 'conflict' && <ConflictView file={center.file} source={center.source} onClose={() => setCenter({ kind: 'graph' })}
             onSave={c => act(`Resolve ${center.file}`, () => api.writeResolution(path, center.file, c)).then(() => setCenter({ kind: 'graph' }))}
@@ -279,14 +336,9 @@ export function RepoView({ path }: { path: string }) {
             {center.entries.map(h => <div key={h.sha} className="commit-row hist" onClick={() => { selectCommit(h.sha); openCommitDiff(h.sha, center.file) }}><code>{h.sha.slice(0, 7)}</code><span className="msg">{h.summary}</span><span className="author">{h.author}</span><span className="when">{ago(h.time)}</span></div>)}</div>}
           {center.kind === 'graph' && <>
             <div className="graph-head"><span>Branch / Tag</span><span style={{ width: gw }}>Graph</span><span>Message</span><span>Author</span><span>When</span></div>
-            {shown.map(r => (
-              <div key={r.id} className={'commit-row' + (r.id === selected ? ' selected' : '')} onClick={() => selectCommit(r.id)} onContextMenu={e => commitMenu(e, r)}>
-                <span className="refs">{r.refs.map(x => <span key={x.kind + x.name} className={'badge ' + x.kind + (x.head ? ' head' : '')}>{x.name}</span>)}</span>
-                {gw > 0 ? <GraphCell row={r} width={gw} /> : <span />}
-                <span className="msg" title={r.summary}>{r.summary}</span>
-                <span className="author">{r.author}</span><span className="when">{ago(r.time)}</span>
-              </div>
-            ))}
+            <GraphList rows={shown} gw={gw} selected={selected} onSelect={selectCommit} onMenu={commitMenu} onNeedMore={loadMore}
+              dragRow={r => dragProps({ type: 'commit', id: r.id, short: r.short })}
+              dropRef={x => dropProps({ name: x.name, remote: x.kind === 'remote' }, onDrop)} />
             {shown.length === 0 && info && <div className="empty small">{q ? 'No commits match.' : 'No commits yet.'}</div>}
           </>}
         </section>
@@ -300,7 +352,9 @@ export function RepoView({ path }: { path: string }) {
             <div className="card">
               <h3 style={{ fontSize: 14 }}>{detail.message.split('\n')[0]}</h3>
               {detail.message.split('\n').slice(1).join('\n').trim() && <pre className="body">{detail.message.split('\n').slice(1).join('\n').trim()}</pre>}
-              <div className="faint">{detail.author} · {ago(detail.time)} · <code>{detail.id.slice(0, 10)}</code></div>
+              <div className="faint">{detail.author} · {ago(detail.time)} · <code>{detail.id.slice(0, 10)}</code> <CiBadge path={path} sha={detail.id} /></div>
+              <SignatureBadge path={path} sha={detail.id} />
+              <CommitNote path={path} sha={detail.id} />
               {detail.parents.length > 0 && <div className="faint">Parents: {detail.parents.map(p => <code key={p} className="plink" onClick={() => selectCommit(p)}>{p.slice(0, 7)} </code>)}</div>}
               <h3 style={{ marginTop: 10 }}>{detail.files.length} file{detail.files.length === 1 ? '' : 's'}</h3>
               {detail.files.map(f => (
@@ -321,6 +375,7 @@ export function RepoView({ path }: { path: string }) {
               <textarea rows={4} placeholder={amendOn ? 'New message (blank keeps the old one)' : 'Summary'} value={msg} onChange={e => setMsg(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && (amendOn || (msg.trim() && staged.length))) doCommit() }} />
               <label className="check"><input type="checkbox" checked={amendOn} onChange={e => setAmendOn(e.target.checked)} /> Amend previous commit</label>
+              {!amendOn && <CommitExtras path={path} msg={msg} setMsg={setMsg} />}
               <button className="btn" disabled={amendOn ? false : !msg.trim() || staged.length === 0} onClick={doCommit}>{amendOn ? 'Amend' : 'Commit'}</button>
             </div>
           </>}
@@ -339,6 +394,9 @@ export function RepoView({ path }: { path: string }) {
         <span className="spacer" /><span>{path}</span><span>Githydra 0.1.0</span>
       </footer>
 
+      {mp && <MergePreview repo={path} source={mp.source} target={mp.target} kind={mp.kind} onClose={() => setMp(null)} onConfirm={() => runPreviewed(mp.source, mp.target, mp.kind)} />}
+      {hosting && <HostingModal path={path} branch={info?.head ?? null} onClose={() => setHosting(false)} />}
+      {tools && <ToolsDialog path={path} initial={tools} onClose={() => setTools(null)} onChanged={refresh} />}
       {palette && <Palette items={paletteItems} onClose={() => setPalette(false)} />}
       {rebase && <RebaseDialog base={rebase.base} commits={rebase.commits} onClose={() => setRebase(null)}
         onRun={todo => { const b = rebase.base; setRebase(null); act('Interactive rebase', () => api.rebaseInteractive(path, b, todo)) }} />}

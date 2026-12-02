@@ -5,6 +5,9 @@ mod cli;
 mod graph;
 mod ops;
 mod provider;
+mod hosting;
+mod features;
+mod viewx;
 
 use git2::{BranchType, DiffFormat, DiffOptions, ErrorCode, Repository, Status, StatusOptions};
 use serde::Serialize;
@@ -233,6 +236,15 @@ fn diff_file(path: String, file: String, staged: bool) -> Res<String> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            #[cfg(desktop)]
+            {
+                app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
+                app.handle().plugin(tauri_plugin_process::init())?;
+            }
+            let _ = app;
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             open_repo, commit_log, status, stage, unstage, commit, diff_file,
             ops::checkout, ops::create_branch, ops::delete_branch, ops::rename_branch, ops::merge, ops::rebase,
@@ -243,6 +255,22 @@ pub fn run() {
             ops::commit_detail, ops::commit_file_diff, ops::blame, ops::file_history, ops::reflog,
             ops::submodules, ops::submodule_update, ops::worktrees, ops::worktree_add, ops::worktree_remove,
             ops::lfs_files, ops::lfs_track, ops::terminal_run,
+            hosting::hosting_info, hosting::hosting_set_kind, hosting::hosting_whoami, hosting::hosting_open_url,
+            hosting::pr_list, hosting::pr_get, hosting::pr_comments, hosting::pr_reviews, hosting::pr_create,
+            hosting::pr_comment, hosting::pr_merge, hosting::pr_close,
+            hosting::issue_list, hosting::issue_get, hosting::issue_comments, hosting::issue_create,
+            hosting::issue_comment, hosting::issue_close,
+            hosting::ci_status, hosting::oauth_start, hosting::oauth_poll, hosting::list_repos_x, hosting::launchpad,
+            features::signing_get, features::signing_set, features::commit_ext, features::commit_signature,
+            features::flow_config, features::flow_init, features::flow_start, features::flow_finish, features::flow_branches,
+            features::bisect_status, features::bisect_start, features::bisect_mark, features::bisect_reset,
+            features::hooks_list, features::hook_read, features::hook_write, features::hook_set_enabled, features::hook_delete,
+            features::clean_preview, features::clean_run, features::gitignore_read, features::gitignore_write, features::gitignore_add,
+            features::items_list, features::items_save, features::items_delete, features::commit_template_get,
+            features::note_get, features::note_set, features::note_delete, features::notes_list,
+            features::patch_create, features::patch_save, features::patch_apply, features::patch_apply_text,
+            viewx::commit_log_page, viewx::merge_preview, viewx::push_branch, viewx::read_blob,
+            viewx::diff_file_ws, viewx::commit_file_diff_ws, viewx::write_text_file,
             provider::token_set, provider::token_has, provider::token_delete, provider::list_repos
         ])
         .run(tauri::generate_context!())

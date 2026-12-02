@@ -1,0 +1,46 @@
+/* Theme overrides (variable names match index.css). Default theme = BoardHydra dark violet in :root. */
+body { font-size: var(--fs, 14px); }
+.commit-row { height: var(--row-h, 40px); }
+
+:root[data-theme='light'] {
+  --bg: #f6f4fb; --bg2: #ebe7f5; --panel: #ffffff; --panel2: #f1edf9; --panel3: #e4def2;
+  --line: #d6cfe8; --line2: #bdb3d8; --text: #1f1a2e; --soft: #3b3354; --muted: #5f567c; --faint: #7d7499;
+  --gold: #b8741a; --gold2: #d9a24a; --violet: #6b3fc2; --cyan: #0b79a6; --good: #1c8a4a; --bad: #c8283a; --warn: #b36b00;
+}
+:root[data-theme='contrast'] {
+  --bg: #000000; --bg2: #0a0a0a; --panel: #101010; --panel2: #1a1a1a; --panel3: #262626;
+  --line: #ffffff; --line2: #ffffff; --text: #ffffff; --soft: #ffffff; --muted: #e6e6e6; --faint: #cfcfcf;
+  --gold: #ffd633; --gold2: #ffd633; --violet: #d9b3ff; --cyan: #66e6ff; --good: #4dff88; --bad: #ff6677; --warn: #ffc233;
+}
+:root[data-theme='midnight'] {
+  --bg: #0b1220; --bg2: #101a2e; --panel: #15213a; --panel2: #1b2a4a; --panel3: #243659;
+  --line: #27395e; --line2: #3a5183; --text: #e6edf9; --soft: #c5d2ec; --muted: #8fa3c8; --faint: #62779e;
+  --gold: #ffcf5c; --gold2: #c1912b; --violet: #9db7ff; --cyan: #5ee0ff;
+}
+:root[data-theme='forest'] {
+  --bg: #0c1410; --bg2: #121d17; --panel: #182620; --panel2: #1f3128; --panel3: #294034;
+  --line: #2b4337; --line2: #3f6050; --text: #e6f3ea; --soft: #c5dccd; --muted: #92b09e; --faint: #678571;
+  --gold: #e8c85a; --gold2: #a88a2a; --violet: #9be3b4; --cyan: #5ee0d0;
+}
+:root[data-theme='solarized'] {
+  --bg: #002b36; --bg2: #073642; --panel: #0b3d4a; --panel2: #10485a; --panel3: #17566a;
+  --line: #1c5a6c; --line2: #2b7389; --text: #eee8d5; --soft: #d8d2bd; --muted: #93a1a1; --faint: #6f8588;
+  --gold: #b58900; --gold2: #8a6a00; --violet: #6c71c4; --cyan: #2aa198; --good: #859900; --bad: #dc322f; --warn: #cb4b16;
+}
+:root[data-theme='light'] .error, :root[data-theme='light'] .toast.err { background: #fde6e9; color: #6b1420; }
+:root[data-theme='light'] .opbar { background: #fff3d6; }
+:root[data-theme='light'] .terminal { background: #f1edf9; }
+
+/* Settings + workspaces */
+.st-grid { display: grid; grid-template-columns: 130px 1fr; gap: 10px 12px; align-items: center; }
+.st-themes { display: flex; flex-wrap: wrap; gap: 8px; }
+.st-theme { padding: 6px 12px; border-radius: 10px; border: 1px solid var(--line2); background: var(--panel2); }
+.st-theme.on { border-color: var(--gold); color: var(--gold); }
+.st-banner { flex: none; display: flex; align-items: center; gap: 10px; padding: 6px 14px; background: var(--panel3); border-bottom: 1px solid var(--gold2); color: var(--gold); }
+.st-handle { position: fixed; top: 44px; bottom: 26px; width: 6px; z-index: 5; cursor: col-resize; }
+.st-handle:hover, .st-handle.drag { background: var(--gold2); opacity: .5; }
+.ws-switch { background: var(--panel); border: 1px solid var(--line2); border-radius: 8px; padding: 5px 8px; }
+.ws-table { width: 100%; border-collapse: collapse; }
+.ws-table th { text-align: left; font-size: 11px; color: var(--faint); text-transform: uppercase; letter-spacing: .1em; padding: 4px 8px; }
+.ws-table td { padding: 6px 8px; border-top: 1px solid var(--line); }
+.ws-dirty { color: var(--warn); } .ws-err { color: var(--bad); } .ws-ok { color: var(--good); }

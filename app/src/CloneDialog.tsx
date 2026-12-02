@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, type RemoteRepo } from './api'
 import { Modal, useUi } from './ui'
+import { hx, type Provider } from './api_hosting'
 
-type Tab = 'url' | 'github' | 'forgejo'
+type Tab = 'url' | 'github' | 'forgejo' | 'gitlab' | 'bitbucket' | 'azure'
+const LABEL: Record<Tab, string> = { url: 'URL', github: 'GitHub', forgejo: 'Forgejo / Gitea', gitlab: 'GitLab', bitbucket: 'Bitbucket', azure: 'Azure DevOps' }
 const hostOf = (u: string) => { try { return new URL(u).host.toLowerCase() } catch { return '' } }
 const sep = (p: string) => (p.includes('\\') ? '\\' : '/')
 
@@ -18,7 +20,7 @@ export function CloneDialog({ onOpen, onClose }: { onOpen: (path: string) => voi
   const [filter, setFilter] = useState('')
   const [busy, setBusy] = useState('')
 
-  const host = tab === 'github' ? 'github.com' : tab === 'forgejo' ? hostOf(base) : ''
+  const host = tab === 'github' ? 'github.com' : tab === 'bitbucket' ? 'bitbucket.org' : tab === 'azure' ? 'dev.azure.com' : tab === 'gitlab' ? (hostOf(base) || 'gitlab.com') : tab === 'forgejo' ? hostOf(base) : ''
   useEffect(() => { setRepos(null); if (host) api.tokenHas(host).then(setHasToken).catch(() => setHasToken(false)) }, [host])
 
   const shown = useMemo(() => (repos ?? []).filter(r => r.full_name.toLowerCase().includes(filter.toLowerCase())), [repos, filter])
@@ -30,7 +32,7 @@ export function CloneDialog({ onOpen, onClose }: { onOpen: (path: string) => voi
     setBusy('Loading repositories…')
     try {
       if (tab === 'forgejo') localStorage.setItem('githydra.forgejo', base)
-      setRepos(await api.listRepos(tab as 'github' | 'forgejo', base))
+      setRepos(tab === 'github' || tab === 'forgejo' ? await api.listRepos(tab, base) : await hx.listRepos(tab as Provider, base))
     } catch (x) { toast(String(x), 'err') } finally { setBusy('') }
   }
   const clone = async (cloneUrl: string, name: string) => {
@@ -45,7 +47,7 @@ export function CloneDialog({ onOpen, onClose }: { onOpen: (path: string) => voi
   return (
     <Modal title="Clone or import a repository" wide onClose={onClose}>
       <div className="seg">
-        {(['url', 'github', 'forgejo'] as Tab[]).map(t => <button key={t} className={'tab' + (t === tab ? ' active' : '')} onClick={() => setTab(t)}>{t === 'url' ? 'URL' : t === 'github' ? 'GitHub' : 'Forgejo / Gitea'}</button>)}
+        {(['url', 'github', 'forgejo', 'gitlab', 'bitbucket', 'azure'] as Tab[]).map(t => <button key={t} className={'tab' + (t === tab ? ' active' : '')} onClick={() => { setTab(t); setBase(t === 'forgejo' ? localStorage.getItem('githydra.forgejo') ?? 'https://' : 'https://') }}>{LABEL[t]}</button>)}
       </div>
       {busy && <div className="faint">{busy}</div>}
 
@@ -57,7 +59,7 @@ export function CloneDialog({ onOpen, onClose }: { onOpen: (path: string) => voi
       </>}
 
       {tab !== 'url' && <>
-        {tab === 'forgejo' && <input placeholder="Server address, e.g. https://git.example.com" value={base} onChange={e => setBase(e.target.value)} />}
+        {(tab === 'forgejo' || tab === 'gitlab' || tab === 'azure') && <input placeholder={tab === 'azure' ? 'https://dev.azure.com/YOUR-ORGANIZATION' : tab === 'gitlab' ? 'Server address (blank = gitlab.com), e.g. https://gitlab.example.com' : 'Server address, e.g. https://git.example.com'} value={base} onChange={e => setBase(e.target.value)} />}
         <div className="row" style={{ justifyContent: 'flex-start' }}>
           <input style={{ flex: 1 }} type="password" placeholder={hasToken ? `Token saved for ${host} (enter a new one to replace)` : `Personal access token for ${host}`} value={token} onChange={e => setToken(e.target.value)} />
           <button className="tab" disabled={!token.trim() || !host} onClick={saveToken}>Save token</button>

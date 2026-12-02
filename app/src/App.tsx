@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react'
 import { api, inTauri } from './api'
 import { CloneDialog } from './CloneDialog'
+import { LaunchpadModal } from './Hosting'
 import { RepoView } from './RepoView'
 import { UiProvider, useUi } from './ui'
+import { Handle, SettingsDialog, UpdateBanner, useSettings, useUpdater } from './Settings'
+import { WorkspaceDialog, loadWs, saveWs, type WsStore } from './Workspaces'
 
 const LS_KEY = 'githydra.repos'
 const loadPaths = (): string[] => { try { return JSON.parse(localStorage.getItem(LS_KEY) || '[]') } catch { return [] } }
@@ -18,11 +21,24 @@ export default function App() {
 
 function Shell() {
   const { toast, confirm } = useUi()
-  const [paths, setPaths] = useState<string[]>(loadPaths)
+  const [ws, setWs] = useState<WsStore>(() => {
+    const w = loadWs(); const legacy = loadPaths()
+    if (legacy.length && !w.list.some(x => x.repos.length)) w.list[0].repos = legacy
+    return w
+  })
+  const curWs = ws.list.find(w => w.name === ws.current) ?? ws.list[0]
+  const paths = curWs.repos
+  const setPaths = (f: (p: string[]) => string[]) => setWs(prev => ({ ...prev, list: prev.list.map(w => w.name === curWs.name ? { ...w, repos: f(w.repos) } : w) }))
   const [active, setActive] = useState<string | null>(paths[0] ?? null)
   const [clone, setClone] = useState(false)
+  const [launchpad, setLaunchpad] = useState(false)
+  const [showWs, setShowWs] = useState(false)
+  const [showSet, setShowSet] = useState(false)
+  const [st, upd] = useSettings()
+  const updater = useUpdater()
 
-  useEffect(() => { localStorage.setItem(LS_KEY, JSON.stringify(paths)) }, [paths])
+  useEffect(() => { saveWs(ws) }, [ws])
+  useEffect(() => { if (!active || !paths.includes(active)) setActive(paths[0] ?? null) }, [ws.current]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const add = (p: string) => { setPaths(prev => (prev.includes(p) ? prev : [...prev, p])); setActive(p) }
   const openFolder = async () => {
@@ -36,7 +52,7 @@ function Shell() {
   }
   const close = (p: string) => {
     const next = paths.filter(q => q !== p)
-    setPaths(next)
+    setPaths(() => next)
     if (active === p) setActive(next[0] ?? null)
   }
 
@@ -46,6 +62,10 @@ function Shell() {
     <div className="app">
       <header className="topbar">
         <div className="brand"><Logo /> Githydra</div>
+        <select className="ws-switch" value={ws.current} onChange={e => setWs({ ...ws, current: e.target.value })} title="Workspace">
+          {ws.list.map(w => <option key={w.name}>{w.name}</option>)}
+        </select>
+        <button className="tab" onClick={() => setShowWs(true)} title="Manage workspaces and bulk fetch/pull">Workspaces</button>
         {paths.map(p => (
           <button key={p} className={'tab' + (p === active ? ' active' : '')} onClick={() => setActive(p)} title={p}>
             {tabName(p)}<span className="x" onClick={ev => { ev.stopPropagation(); close(p) }}>×</span>
@@ -53,7 +73,13 @@ function Shell() {
         ))}
         <button className="tab" onClick={openFolder} title="Open a repository">＋ Open</button>
         <button className="tab" onClick={() => setClone(true)} title="Clone from a URL, GitHub or Forgejo">⇩ Clone</button>
+        <button className="tab" onClick={() => setLaunchpad(true)} title="My PRs, review requests, issues and repos across providers">🚀 Launchpad</button>
+        <span className="spacer" />
+        <button className="tab" onClick={() => upd({ sideOpen: !st.sideOpen })} title="Toggle left panel">{st.sideOpen ? '◧' : '▯'}</button>
+        <button className="tab" onClick={() => upd({ detailOpen: !st.detailOpen })} title="Toggle right panel">{st.detailOpen ? '◨' : '▯'}</button>
+        <button className="tab" onClick={() => setShowSet(true)} title="Settings">⚙</button>
       </header>
+      <UpdateBanner u={updater} />
       {active
         ? <RepoView key={active} path={active} />
         : <div className="empty">
@@ -63,7 +89,11 @@ function Shell() {
               <button className="btn" style={{ width: 180 }} onClick={() => setClone(true)}>Clone / import…</button>
             </div>
           </div>}
+      {active && <><Handle side="side" s={st} upd={upd} /><Handle side="detail" s={st} upd={upd} /></>}
+      {showWs && <WorkspaceDialog ws={ws} setWs={setWs} open={p => { setActive(p) }} onClose={() => setShowWs(false)} />}
+      {showSet && <SettingsDialog s={st} upd={upd} u={updater} onClose={() => setShowSet(false)} />}
       {clone && <CloneDialog onClose={() => setClone(false)} onOpen={add} />}
+      {launchpad && <LaunchpadModal localRepos={paths} onOpen={add} onClose={() => setLaunchpad(false)} />}
     </div>
   )
 }

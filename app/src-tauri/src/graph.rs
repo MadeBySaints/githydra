@@ -6,7 +6,7 @@
 
 use git2::{Oid, Repository, Sort};
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Serialize, Clone)]
 pub struct RefLabel {
@@ -35,6 +35,17 @@ pub struct CommitRow {
 }
 
 pub fn log(repo: &Repository, limit: usize) -> Result<Vec<CommitRow>, String> {
+    log_page(repo, 0, limit, &HashSet::new(), false)
+}
+
+/// Ref key used for visibility filtering: `branch:main`, `remote:origin/main`, `tag:v1`.
+pub fn ref_key(kind: &str, name: &str) -> String {
+    format!("{kind}:{name}")
+}
+
+/// Paged log. Rows `skip..skip+limit` are returned (lane state is still computed from the top so pages line up).
+/// `hidden` holds ref keys to leave out; `only_current` walks from HEAD only.
+pub fn log_page(repo: &Repository, skip: usize, limit: usize, hidden: &HashSet<String>, only_current: bool) -> Result<Vec<CommitRow>, String> {
     let e = |x: git2::Error| x.to_string();
     let mut refs: HashMap<Oid, Vec<RefLabel>> = HashMap::new();
     let head_name = repo.head().ok().and_then(|h| h.name().map(String::from));
@@ -52,6 +63,14 @@ pub fn log(repo: &Repository, limit: usize) -> Result<Vec<CommitRow>, String> {
         if full.ends_with("/HEAD") {
             continue;
         }
+        let short = r.shorthand().unwrap_or(&full).to_string();
+        let is_head = head_name.as_deref() == Some(full.as_str());
+        if hidden.contains(&ref_key(kind, &short)) && !is_head {
+            continue;
+        }
+        if only_current && !is_head {
+            continue;
+        }
         if let Ok(c) = r.peel_to_commit() {
             refs.entry(c.id()).or_default().push(RefLabel {
                 name: r.shorthand().unwrap_or(&full).to_string(),
@@ -63,16 +82,29 @@ pub fn log(repo: &Repository, limit: usize) -> Result<Vec<CommitRow>, String> {
 
     let mut walk = repo.revwalk().map_err(e)?;
     walk.set_sorting(Sort::TOPOLOGICAL | Sort::TIME).map_err(e)?;
-    for glob in ["refs/heads/*", "refs/remotes/*", "refs/tags/*"] {
-        let _ = walk.push_glob(glob);
+    if only_current {
+        let _ = walk.push_head();
+    } else if hidden.is_empty() {
+        for glob in ["refs/heads/*", "refs/remotes/*", "refs/tags/*"] {
+            let _ = walk.push_glob(glob);
+        }
+    } else {
+        for r in repo.references().map_err(e)?.flatten() {
+            let Some(full) = r.name().map(String::from) else { continue };
+            let kind = if full.starts_with("refs/heads/") { "branch" } else if full.starts_with("refs/remotes/") { "remote" } else if full.starts_with("refs/tags/") { "tag" } else { continue };
+            if full.ends_with("/HEAD") || hidden.contains(&ref_key(kind, r.shorthand().unwrap_or(&full))) {
+                continue;
+            }
+            let _ = walk.push_ref(&full);
+        }
     }
-    if repo.head_detached().unwrap_or(false) {
+    if only_current || repo.head_detached().unwrap_or(false) {
         let _ = walk.push_head();
     }
 
     let mut lanes: Vec<Option<Oid>> = vec![];
     let mut rows = Vec::new();
-    for oid in walk.take(limit) {
+    for (idx, oid) in walk.take(skip.saturating_add(limit)).enumerate() {
         let oid = oid.map_err(e)?;
         let c = repo.find_commit(oid).map_err(e)?;
 
@@ -110,6 +142,10 @@ pub fn log(repo: &Repository, limit: usize) -> Result<Vec<CommitRow>, String> {
             lanes.pop();
         }
 
+        if idx < skip {
+            refs.remove(&oid);
+            continue;
+        }
         let sig = c.author();
         rows.push(CommitRow {
             id: oid.to_string(),
@@ -171,6 +207,14 @@ mod tests {
         assert_ne!(by("b").lane, by("feature").lane, "parallel branches use different lanes");
         assert_eq!(by("a").merge_in.len() + usize::from(by("a").from_above), 2, "both lanes converge at a");
         assert!(by("merge").refs.iter().any(|r| r.name == "main" && r.head));
+        let page = log_page(&repo, 1, 2, &HashSet::new(), false).unwrap();
+        assert_eq!(page.len(), 2);
+        assert_eq!(page[0].id, rows[1].id);
+        assert_eq!(page[1].lane, rows[2].lane);
+        let mut hid = HashSet::new();
+        hid.insert(ref_key("branch", "feature"));
+        let r2 = log_page(&repo, 0, 100, &hid, false).unwrap();
+        assert!(r2.iter().all(|r| r.refs.iter().all(|x| x.name != "feature")));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
