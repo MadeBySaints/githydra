@@ -8,6 +8,6 @@ Home page, theme and logo for the Githydra Forgejo server (`custom/` is mounted 
 - `deploy.sh`: copies `custom/` into the container and restarts it.
 
 Server settings that go with it (set in the compose environment, which is kept out of this repo):
-`FORGEJO__server__APP_NAME=githydra.dev`, `FORGEJO__ui__THEMES=githydra,forgejo-auto,forgejo-light,forgejo-dark`, `FORGEJO__ui__DEFAULT_THEME=githydra`.
+`FORGEJO____APP_NAME=githydra.dev`, `FORGEJO__ui__THEMES=githydra,forgejo-auto,forgejo-light,forgejo-dark`, `FORGEJO__ui__DEFAULT_THEME=githydra`.
 
 `githydra.dev` is a display name only. The real hostname stays `git.dpsusa.dev` until the githydra.dev domain is bought and routed.
