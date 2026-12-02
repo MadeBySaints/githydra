@@ -52,7 +52,7 @@ export function Handle({ side, s, upd }: { side: 'side' | 'detail'; s: Settings;
   return <div className={'st-handle' + (drag ? ' drag' : '')} style={style} onMouseDown={start} onDoubleClick={() => upd(side === 'side' ? { sideW: DEFAULTS.sideW } : { detailW: DEFAULTS.detailW })} />
 }
 
-/** Update state: checks on start (silently) and on demand. Needs a real endpoint and pubkey, see docs/RELEASING.md. */
+/** Update state: checks on start (silently) and on demand. Needs a real endpoint and pubkey (set in tauri.conf.json). */
 export function useUpdater() {
   const [update, setUpdate] = useState<Update | null>(null)
   const [state, setState] = useState<string>('')

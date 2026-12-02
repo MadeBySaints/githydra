@@ -8,7 +8,6 @@ A free, local-first Git client. No accounts, no paywalled features, no telemetry
 |---|---|
 | `app/` | Desktop UI (React + TS + Vite). Tauri 2 + Rust (`git2`) backend goes in `app/src-tauri`. |
 | `site/` | Landing page (todo). |
-| `docs/` | Plan and decisions. |
 
 ## Run the UI
 ```
