@@ -50,6 +50,73 @@ pub fn tag_push(path: String, remote: String, tag: Option<String>) -> Res<String
     }
 }
 
+/// The remote the current branch tracks, if any (`.` means a local upstream and is ignored).
+pub(crate) fn upstream_remote(path: &str) -> Option<String> {
+    let head = git(path, &["symbolic-ref", "--short", "-q", "HEAD"]).ok()?;
+    git(path, &["config", "--get", &format!("branch.{head}.remote")]).ok().filter(|r| r != ".")
+}
+
+/// The remote to use when nothing says otherwise: upstream, else `origin`, else the first one.
+pub(crate) fn default_remote(path: &str) -> Res<String> {
+    if let Some(r) = upstream_remote(path) {
+        return Ok(r);
+    }
+    let all = remote_list(path.to_string())?;
+    all.iter().find(|r| r.name == "origin").or(all.first()).map(|r| r.name.clone()).ok_or_else(|| "This repository has no remote. Add one first.".into())
+}
+
+/// Fetch one remote, or every remote. One failing remote does not stop the others.
+pub(crate) fn fetch_remotes(path: &str, only: Option<String>) -> Res<String> {
+    let names: Vec<String> = match only {
+        Some(r) => vec![r],
+        None => remote_list(path.to_string())?.into_iter().map(|r| r.name).collect(),
+    };
+    if names.is_empty() {
+        return Err("This repository has no remote. Add one first.".into());
+    }
+    let (mut out, mut failed) = (vec![], vec![]);
+    for n in &names {
+        match net(path, n, &["fetch", "--prune", "--tags", n]) {
+            Ok(o) if !o.is_empty() => out.push(o),
+            Ok(_) => {}
+            Err(x) => failed.push(format!("{n}: {x}")),
+        }
+    }
+    if failed.is_empty() {
+        Ok(out.join("\n"))
+    } else {
+        Err(failed.join("\n"))
+    }
+}
+
+/// Push the current branch to a chosen remote. Sets tracking only if the branch has none.
+#[tauri::command(async)]
+pub fn push_to(path: String, remote: String, force: bool) -> Res<String> {
+    let mut args = vec!["push"];
+    if force {
+        args.push("--force-with-lease");
+    }
+    if upstream_remote(&path).is_none() {
+        args.push("-u");
+    }
+    args.extend([remote.as_str(), "HEAD"]);
+    net(&path, &remote, &args)
+}
+
+/// Set or clear (`upstream` = None) the branch a local branch tracks.
+#[tauri::command(async)]
+pub fn set_upstream(path: String, branch: String, upstream: Option<String>) -> Res<String> {
+    valid_ref(&branch)?;
+    match upstream {
+        Some(u) => {
+            valid_ref(&u)?;
+            let to = format!("--set-upstream-to={u}");
+            git(&path, &["branch", &to, &branch])
+        }
+        None => git(&path, &["branch", "--unset-upstream", &branch]),
+    }
+}
+
 /// Delete a branch or tag on the remote. `kind` is "branch" or "tag".
 #[tauri::command(async)]
 pub fn remote_ref_delete(path: String, remote: String, kind: String, name: String) -> Res<String> {
@@ -125,6 +192,32 @@ pub(crate) mod tests {
         remote_rename(w.clone(), "origin".into(), "up".into()).unwrap();
         let l = remote_list(w).unwrap();
         assert_eq!((l[0].name.as_str(), l[0].url.as_str()), ("up", "https://example.com/x.git"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn several_remotes_fetch_push_and_upstream() {
+        let (w, _b, root) = with_remote("multi");
+        let second = root.join("second.git");
+        std::fs::create_dir_all(&second).unwrap();
+        let s = second.to_string_lossy().to_string();
+        git(&s, &["init", "-q", "--bare", "-b", "main"]).unwrap();
+        git(&w, &["remote", "add", "mirror", &s]).unwrap();
+        assert_eq!(default_remote(&w).unwrap(), "origin");
+        push_to(w.clone(), "mirror".into(), false).unwrap();
+        assert_eq!(upstream_remote(&w).as_deref(), Some("mirror"));
+        push_to(w.clone(), "origin".into(), false).unwrap();
+        assert_eq!(upstream_remote(&w).as_deref(), Some("mirror"), "tracking is not stolen");
+        fetch_remotes(&w, None).unwrap();
+        let refs = git(&w, &["for-each-ref", "--format=%(refname:short)", "refs/remotes"]).unwrap();
+        assert!(refs.contains("origin/main") && refs.contains("mirror/main"), "{refs}");
+        set_upstream(w.clone(), "main".into(), Some("origin/main".into())).unwrap();
+        assert_eq!(upstream_remote(&w).as_deref(), Some("origin"));
+        set_upstream(w.clone(), "main".into(), None).unwrap();
+        assert!(upstream_remote(&w).is_none());
+        git(&w, &["remote", "add", "broken", "/does/not/exist"]).unwrap();
+        let err = fetch_remotes(&w, None).unwrap_err();
+        assert!(err.starts_with("broken:"), "{err}");
         let _ = std::fs::remove_dir_all(&root);
     }
 
