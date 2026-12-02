@@ -7,6 +7,7 @@ import { vx } from './api_viewx'
 import { rm, splitRemoteRef, type Remote } from './api_remotes'
 import { RemotesDialog } from './Remotes'
 import { useLive } from './useLive'
+import { SearchBox, type Found } from './Search'
 import { MergePreview } from './MergePreview'
 import { Palette, type PaletteItem } from './Palette'
 import { RebaseDialog } from './Rebase'
@@ -42,6 +43,8 @@ export function RepoView({ path }: { path: string }) {
   const [center, setCenter] = useState<Center>({ kind: 'graph' })
   const [tab, setTab] = useState<'changes' | 'commit'>('changes')
   const [query, setQuery] = useState('')
+  const [found, setFound] = useState<Found | null>(null)
+  const [searchAll, setSearchAll] = useState(false)
   const [msg, setMsg] = useState('')
   const [amendOn, setAmendOn] = useState(false)
   const [busy, setBusy] = useState('')
@@ -258,9 +261,9 @@ export function RepoView({ path }: { path: string }) {
   ])
 
   // ---- filtering & palette ----
-  const q = query.trim().toLowerCase()
-  const shown = useMemo(() => !q ? rows : rows.filter(r => r.summary.toLowerCase().includes(q) || r.author.toLowerCase().includes(q) || r.id.startsWith(q) || r.refs.some(x => x.name.toLowerCase().includes(q))), [rows, q])
-  const gw = q ? 0 : graphWidth(rows)
+  const q = searchAll ? '' : query.trim().toLowerCase()
+  const shown = useMemo(() => found ? found.rows : !q ? rows : rows.filter(r => r.summary.toLowerCase().includes(q) || r.author.toLowerCase().includes(q) || r.id.startsWith(q) || r.refs.some(x => x.name.toLowerCase().includes(q))), [rows, q, found])
+  const gw = q || found ? 0 : graphWidth(rows)
 
   const paletteItems: PaletteItem[] = useMemo(() => [
     { label: 'Fetch', run: () => act('Fetch', () => api.fetch(path), true) },
@@ -328,7 +331,7 @@ export function RepoView({ path }: { path: string }) {
         {busy && <span className="busy">{busy}…</span>}
         <label className="check vx-opt" title="Show only the current branch in the graph"><input type="checkbox" checked={gv.onlyCurrent} onChange={e => gv.setOnlyCurrent(e.target.checked)} /> Current only</label>
         {gv.hidden.length > 0 && <button className="tb" onClick={gv.showAll} title="Some branches are hidden from the graph">Show all ({gv.hidden.length} hidden)</button>}
-        <input className="search" placeholder="Search commits (message, author, sha, branch)" value={query} onChange={e => setQuery(e.target.value)} />
+        <SearchBox path={path} query={query} setQuery={setQuery} onFound={setFound} onMode={setSearchAll} />
         <button className="tb" onClick={() => setPalette(true)} title="Command palette (Ctrl+K)">⌘K</button>
       </div>
 
@@ -391,12 +394,13 @@ export function RepoView({ path }: { path: string }) {
           {center.kind === 'history' && <div className="diff"><div className="diff-head"><b>History · {center.file}</b><button className="tab" style={{ marginLeft: 'auto' }} onClick={() => setCenter({ kind: 'graph' })}>Close ×</button></div>
             {center.entries.map(h => <div key={h.sha} className="commit-row hist" onClick={() => { selectCommit(h.sha); openCommitDiff(h.sha, center.file) }}><code>{h.sha.slice(0, 7)}</code><span className="msg">{h.summary}</span><span className="author">{h.author}</span><span className="when">{ago(h.time)}</span></div>)}</div>}
           {center.kind === 'graph' && <>
+            {found && <div className="found-bar">{found.label}<button className="link" onClick={() => { setFound(null); setQuery('') }}>Clear</button></div>}
             <div className="graph-head"><span>Branch / Tag</span><span style={{ width: gw }}>{gw > 0 && 'Graph'}</span><span>Message</span><span>Author</span><span>When</span></div>
             <GraphList rows={shown} gw={gw} selected={selected} onSelect={selectCommit} onMenu={commitMenu} onNeedMore={loadMore}
-              wip={!q && files.length ? { total: files.length, staged: staged.length, conflicts: conflicts.length, ...wipPlace(rows), onClick: () => setTab('changes') } : null}
+              wip={!q && !found && files.length ? { total: files.length, staged: staged.length, conflicts: conflicts.length, ...wipPlace(rows), onClick: () => setTab('changes') } : null}
               dragRow={r => dragProps({ type: 'commit', id: r.id, short: r.short })}
               dropRef={x => dropProps({ name: x.name, remote: x.kind === 'remote' }, onDrop)} />
-            {shown.length === 0 && info && <div className="empty small">{q ? 'No commits match.' : 'No commits yet.'}</div>}
+            {shown.length === 0 && info && <div className="empty small">{q || found ? 'No commits match.' : 'No commits yet.'}</div>}
           </>}
         </section>
 
