@@ -3,6 +3,7 @@ import { ago, type CommitRow, type RefLabel } from './api'
 import type { MenuItem } from './ui'
 import { windowRange, type Win } from './vxlogic'
 import { IssueChips } from './TrackerIssues'
+import { Avatar } from './Avatar'
 
 const COLORS = ['#f2c35b', '#5ee0ff', '#c69bff', '#5be38c', '#ff8fa3', '#ffb53a', '#7aa2ff']
 const LANE_W = 14, ROW_H = 40, PAD = 14
@@ -112,7 +113,7 @@ export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeed
           <span className="refs">{r.refs.map(x => <span key={x.kind + x.name} className={'badge ' + x.kind + (x.head ? ' head' : '')} {...(x.kind !== 'tag' ? dropRef?.(x) : {})}>{x.name}</span>)}</span>
           {gw > 0 ? <GraphCell row={r} width={gw} /> : <span />}
           <span className="msg" title={r.summary}>{r.summary}<IssueChips text={r.summary} /></span>
-          <span className="author">{r.author}</span><span className="when">{ago(r.time)}</span>
+          <span className="author"><Avatar name={r.author} />{r.author}</span><span className="when">{ago(r.time)}</span>
         </div>
       ))}
       <div style={{ height: Math.max(0, rows.length - end) * ROW_H }} />
