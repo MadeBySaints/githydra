@@ -468,3 +468,22 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--gold2); }
 .cd-parents code { margin-left: 6px; }
 .cd-counts { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding-top: 8px; padding-bottom: 2px; border-top: 1px solid var(--line); font-size: 12px; font-weight: 700; }
 .cd-counts .fl-toggle { margin-left: auto; }
+
+/* Toolbar: icon over label */
+.toolbar { gap: 2px; padding: 5px 10px; row-gap: 4px; }
+.tool { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 46px; padding: 4px 6px 3px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--soft); font-size: 10.5px; font-weight: 600; }
+.tool:hover:not(:disabled) { background: var(--panel); border-color: var(--line); color: var(--text); }
+.tool:hover:not(:disabled) .tool-ico { color: var(--lane-1); filter: drop-shadow(0 0 5px color-mix(in srgb, var(--lane-1) 70%, transparent)); }
+.tool:disabled { opacity: .35; cursor: default; }
+.tool-ico { position: relative; display: inline-flex; }
+.tool-badge { position: absolute; top: -6px; left: 12px; padding: 0 4px; border-radius: 99px; font-size: 9.5px; font-weight: 800; line-height: 14px; color: var(--bg); background: var(--lane-0); box-shadow: 0 0 7px var(--lane-0); }
+.tool-split { display: inline-flex; align-items: stretch; }
+.tool-caret { background: transparent; border: 0; padding: 0 2px; color: var(--faint); font-size: 10px; } .tool-caret:hover { color: var(--text); }
+.crumbs { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.crumb { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+.crumb small { color: var(--faint); font-size: 10px; }
+.crumb b { display: inline-block; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; font-size: 13px; }
+.crumb button { display: flex; align-items: center; gap: 5px; padding: 0; background: transparent; border: 0; color: var(--text); }
+.crumb-sep { color: var(--faint); }
+.toolbar .search { width: 210px; }
+.toolbar .search-box select { max-width: 110px; }
