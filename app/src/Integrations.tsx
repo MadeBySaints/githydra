@@ -1,15 +1,16 @@
 import { useState } from 'react'
 import { AccountsModal } from './Hosting'
 import { AiPanel } from './IntegAi'
+import { CloudFolderPicker } from './CloudFolderPicker'
 import { EditorsPanel } from './IntegEditors'
 import { McpPanel } from './IntegMcp'
 import { TrackersPanel } from './IntegTrackers'
 import { Modal } from './ui'
 
-type Tab = 'hosts' | 'trackers' | 'editors' | 'mcp' | 'ai'
+type Tab = 'hosts' | 'trackers' | 'editors' | 'mcp' | 'ai' | 'cloud'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'hosts', label: 'Code hosts' }, { id: 'trackers', label: 'Issue trackers' }, { id: 'editors', label: 'Editors' },
-  { id: 'mcp', label: 'AI agents (MCP)' }, { id: 'ai', label: 'AI assistant' },
+  { id: 'mcp', label: 'AI agents (MCP)' }, { id: 'ai', label: 'AI assistant' }, { id: 'cloud', label: 'Cloud storage' },
 ]
 
 /** GitKraken-style hub for everything the user connects: hosts, issue trackers, editors, AI agents. */
@@ -30,6 +31,7 @@ export function IntegrationsDialog({ onClose }: { onClose: () => void }) {
       {tab === 'editors' && <EditorsPanel />}
       {tab === 'mcp' && <McpPanel />}
       {tab === 'ai' && <AiPanel />}
+      {tab === 'cloud' && <CloudFolderPicker />}
     </Modal>
   )
 }
