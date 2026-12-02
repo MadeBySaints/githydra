@@ -13,6 +13,7 @@ import { hist } from './api_history'
 import { nextPick, squashPlan } from './selection'
 import { Sidebar, type RefKind } from './Sidebar'
 import { ChangesPanel } from './ChangesPanel'
+import { Crumbs, Tool } from './Toolbar'
 import { CommitPanel } from './CommitPanel'
 import { laneColor } from './graphshape'
 import { SetupDialog, SETUP_TABS, type SetupTab } from './SetupDialog'
@@ -369,30 +370,32 @@ export function RepoView({ path }: { path: string }) {
   return (
     <div className="repo">
       <div className="toolbar">
-        <button className="tb" onClick={undo} title="Undo last HEAD move">↶ Undo</button>
-        <button className="tb" onClick={redoIt}>↷ Redo</button>
+        <Crumbs repo={info?.name ?? ''} branch={info?.detached ? 'detached HEAD' : info?.head ?? '—'} branches={info?.local.map(b => b.name) ?? []} onCheckout={b => act(`Checkout ${b}`, () => api.checkout(path, b))} />
         <span className="vsep" />
-        <Split label="⟳ Fetch" onMain={() => act('Fetch', () => api.fetch(path), true)} items={fetchItems} />
-        <Split label="⇣ Pull" onMain={() => act('Pull', () => api.pull(path, false))} items={[{ label: 'Pull (merge)', run: () => act('Pull', () => api.pull(path, false)) }, { label: 'Pull (rebase)', run: () => act('Pull --rebase', () => api.pull(path, true)) }]} />
-        <Split label={`⇡ Push${current && current.ahead ? ` ${current.ahead}` : ''}`} onMain={() => act('Push', () => api.push(path, false), true)} items={[
+        <Tool icon="undo" label="Undo" onClick={undo} title="Undo last HEAD move" />
+        <Tool icon="redo" label="Redo" onClick={redoIt} />
+        <span className="vsep" />
+        <Tool icon="fetch" label="Fetch" onClick={() => act('Fetch', () => api.fetch(path), true)} items={fetchItems} />
+        <Tool icon="pull" label="Pull" badge={current?.behind} onClick={() => act('Pull', () => api.pull(path, false))} items={[{ label: 'Pull (merge)', run: () => act('Pull', () => api.pull(path, false)) }, { label: 'Pull (rebase)', run: () => act('Pull --rebase', () => api.pull(path, true)) }]} />
+        <Tool icon="push" label="Push" badge={current?.ahead} onClick={() => act('Push', () => api.push(path, false), true)} items={[
           { label: 'Push', run: () => act('Push', () => api.push(path, false), true) },
           ...pushToItems,
           ...remoteList.map(r => ({ label: `Push all tags to ${r.name}`, run: () => act(`Push all tags to ${r.name}`, () => rm.pushTag(path, r.name), true) })),
           { label: 'Force push (with lease)…', danger: true, run: async () => { if (await confirm('Force push with lease to the remote branch?', 'Force push')) act('Force push', () => api.push(path, true), true) } },
         ]} />
         <span className="vsep" />
-        <button className="tb" onClick={() => newBranch(null)}>⑂ Branch</button>
-        <button className="tb" onClick={doStash}>⤓ Stash</button>
-        <button className="tb" onClick={() => act('Stash pop', () => api.stashApply(path, 0, true))} disabled={!info?.stashes.length}>⤒ Pop</button>
+        <Tool icon="branch" label="Branch" onClick={() => newBranch(null)} title="New branch" />
+        <Tool icon="stash" label="Stash" onClick={doStash} />
+        <Tool icon="box" label="Pop" onClick={() => act('Stash pop', () => api.stashApply(path, 0, true))} disabled={!info?.stashes.length} title="Pop the latest stash" />
         <span className="vsep" />
-        <button className="tb" onClick={toggleTerm}>⌨ Terminal</button>
-        <button className="tb" onClick={() => openEditor()} title="Open this repository in your default editor (set it in Integrations > Editors)">↗ Editor</button>
-        <button className="tb" onClick={() => setTools('gitflow')} title="Gitflow, bisect, hooks, clean, ignore, notes, patches, snippets, signing">🛠 Tools</button>
-        <button className="tb" onClick={() => setSetupTab('identity')} title="Git identity and repository setup">👤 Setup</button>
-        <button className="tb" onClick={() => setShowAgents(true)} title="Worktrees and the agents working in them">🤖 Agents</button>
-        <button className="tb" onClick={() => setShowCloud(true)} title="Optional: share patches and back up through your own Google Drive, OneDrive or Dropbox folder">☁ Cloud</button>
-        <button className="tb" onClick={() => setHosting(true)} title="Pull requests, issues and CI on the hosting service">⇄ PRs &amp; Issues</button>
-        <button className="tb" onClick={() => setTrackerIssues(true)} title="My Jira / Linear issues: branch, status, comment">☰ Tracker</button>
+        <Tool icon="terminal" label="Terminal" onClick={toggleTerm} />
+        <Tool icon="editor" label="Editor" onClick={() => openEditor()} title="Open this repository in your default editor (set it in Integrations > Editors)" />
+        <Tool icon="tools" label="Tools" onClick={() => setTools('gitflow')} title="Gitflow, bisect, hooks, clean, ignore, notes, patches, snippets, signing" />
+        <Tool icon="user" label="Setup" onClick={() => setSetupTab('identity')} title="Git identity and repository setup" />
+        <Tool icon="bot" label="Agents" onClick={() => setShowAgents(true)} title="Worktrees and the agents working in them" />
+        <Tool icon="cloud" label="Cloud" onClick={() => setShowCloud(true)} title="Optional: share patches and back up through your own Google Drive, OneDrive or Dropbox folder" />
+        <Tool icon="pr" label="PRs" onClick={() => setHosting(true)} title="Pull requests, issues and CI on the hosting service" />
+        <Tool icon="list" label="Tracker" onClick={() => setTrackerIssues(true)} title="My Jira / Linear issues: branch, status, comment" />
         <div className="spacer" />
         {busy && <span className="busy">{busy}…</span>}
         <label className="check vx-opt" title="Show only the current branch in the graph"><input type="checkbox" checked={gv.onlyCurrent} onChange={e => gv.setOnlyCurrent(e.target.checked)} /> Current only</label>
@@ -503,14 +506,5 @@ export function RepoView({ path }: { path: string }) {
   )
 }
 
-function Split({ label, onMain, items }: { label: string; onMain: () => void; items: Parameters<ReturnType<typeof useUi>['menu']>[1] }) {
-  const { menu } = useUi()
-  return (
-    <span className="split">
-      <button className="tb" onClick={onMain}>{label}</button>
-      <button className="tb caret" onClick={e => { e.stopPropagation(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); menu({ clientX: r.left, clientY: r.bottom + 4, preventDefault: () => {} }, items) }}>▾</button>
-    </span>
-  )
-}
 
 
