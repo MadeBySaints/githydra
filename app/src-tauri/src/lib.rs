@@ -273,7 +273,7 @@ pub fn run() {
             remotes::remote_list, remotes::tag_push, remotes::remote_ref_delete, remotes::remote_set_url, remotes::remote_rename, remotes::push_to, remotes::set_upstream, remotes::auto_fetch, remotes::refs_stamp,
             setup::identity_get, setup::identity_set, setup::ssh_keys, setup::ssh_generate, setup::sparse_get, setup::sparse_set,
             agents::agent_trees, agents::agent_worktree,
-            cloud::cloud_detect, cloud::cloud_list, cloud::cloud_delete, cloud::cloud_patch_save, cloud::cloud_patch_read, cloud::cloud_backup, cloud::cloud_restore,
+            cloud::cloud_detect, cloud::cloud_list, cloud::cloud_delete, cloud::cloud_patch_save, cloud::cloud_patch_read, cloud::cloud_backup, cloud::cloud_restore, cloud::cloud_settings_write, cloud::cloud_settings_read,
             history::search_history, history::compare, history::compare_file, history::rebase_range, history::apply_commits, history::restore_file,
             hosting::hosting_info, hosting::hosting_set_kind, hosting::hosting_whoami, hosting::hosting_open_url,
             hosting::pr_list, hosting::pr_get, hosting::pr_comments, hosting::pr_reviews, hosting::pr_create,

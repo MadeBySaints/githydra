@@ -193,6 +193,30 @@ pub fn cloud_restore(root: String, name: String, dest: String) -> Res<String> {
     Ok(dest)
 }
 
+const MAX_SETTINGS: u64 = 1024 * 1024;
+
+fn settings_file(root: &str) -> Res<PathBuf> {
+    Ok(area(root, "patches")?.with_file_name("settings.json"))
+}
+
+#[tauri::command(async)]
+pub fn cloud_settings_write(root: String, json: String) -> Res<()> {
+    if json.len() as u64 > MAX_SETTINGS {
+        return Err("The settings are unexpectedly large".into());
+    }
+    std::fs::write(settings_file(&root)?, json).map_err(|x| x.to_string())
+}
+
+#[tauri::command(async)]
+pub fn cloud_settings_read(root: String) -> Res<String> {
+    let f = settings_file(&root)?;
+    let m = std::fs::metadata(&f).map_err(|_| "No saved settings in the cloud folder yet".to_string())?;
+    if m.len() > MAX_SETTINGS {
+        return Err("The settings file is unexpectedly large".into());
+    }
+    std::fs::read_to_string(f).map_err(|x| x.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -204,6 +228,17 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         (d.to_string_lossy().to_string(), d)
+    }
+
+    #[test]
+    fn settings_round_trip() {
+        let (r, rdir) = root("settings");
+        assert!(cloud_settings_read(r.clone()).is_err());
+        cloud_settings_write(r.clone(), "{\"a\":1}".into()).unwrap();
+        assert_eq!(cloud_settings_read(r.clone()).unwrap(), "{\"a\":1}");
+        assert!(rdir.join("Githydra").join("settings.json").exists());
+        assert!(cloud_settings_write(r, "x".repeat(2 * 1024 * 1024)).is_err());
+        let _ = std::fs::remove_dir_all(&rdir);
     }
 
     #[test]

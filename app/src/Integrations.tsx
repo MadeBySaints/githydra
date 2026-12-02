@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { AccountsModal } from './Hosting'
 import { AiPanel } from './IntegAi'
 import { CloudFolderPicker } from './CloudFolderPicker'
+import { CloudSettings } from './CloudSettings'
 import { EditorsPanel } from './IntegEditors'
 import { McpPanel } from './IntegMcp'
 import { TrackersPanel } from './IntegTrackers'
@@ -31,7 +32,7 @@ export function IntegrationsDialog({ onClose }: { onClose: () => void }) {
       {tab === 'editors' && <EditorsPanel />}
       {tab === 'mcp' && <McpPanel />}
       {tab === 'ai' && <AiPanel />}
-      {tab === 'cloud' && <CloudFolderPicker />}
+      {tab === 'cloud' && <><CloudFolderPicker /><CloudSettings /></>}
     </Modal>
   )
 }
