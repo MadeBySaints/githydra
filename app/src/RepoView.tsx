@@ -17,6 +17,7 @@ import { TerminalPanel, useTerminals } from './Terminal'
 import { AgentsDialog } from './Agents'
 import { ComposerDialog } from './Composer'
 import { ShareDialog } from './Share'
+import { CloudDialog } from './CloudDialog'
 import { addTab } from './termstore'
 import { MergePreview } from './MergePreview'
 import { Palette, type PaletteItem } from './Palette'
@@ -71,6 +72,7 @@ export function RepoView({ path }: { path: string }) {
   const [showAgents, setShowAgents] = useState(false)
   const [composing, setComposing] = useState<string[] | null>(null)
   const [sharing, setSharing] = useState(false)
+  const [showCloud, setShowCloud] = useState(false)
   const [tools, setTools] = useState<ToolTab | null>(null)
   const redo = useRef<string[]>([])
   const gv = useGraphView(path)
@@ -330,6 +332,7 @@ export function RepoView({ path }: { path: string }) {
     { label: 'Manage remotes…', run: () => setShowRemotes(true) },
     { label: 'Agents and worktrees…', hint: 'AI', run: () => setShowAgents(true) },
     { label: 'Share or apply changes as a patch…', run: () => setSharing(true) },
+    { label: 'Your cloud folder…', hint: 'Drive, OneDrive, Dropbox', run: () => setShowCloud(true) },
     ...SETUP_TABS.map(([id, label]) => ({ label: `Setup: ${label}`, hint: 'setup', run: () => setSetupTab(id) })),
     ...remoteList.map(r => ({ label: `Fetch ${r.name}`, run: () => act(`Fetch ${r.name}`, () => api.fetch(path, r.name), true) })),
     ...pushToItems.map(i => i as PaletteItem),
@@ -374,6 +377,7 @@ export function RepoView({ path }: { path: string }) {
         <button className="tb" onClick={() => setTools('gitflow')} title="Gitflow, bisect, hooks, clean, ignore, notes, patches, snippets, signing">🛠 Tools</button>
         <button className="tb" onClick={() => setSetupTab('identity')} title="Git identity and repository setup">👤 Setup</button>
         <button className="tb" onClick={() => setShowAgents(true)} title="Worktrees and the agents working in them">🤖 Agents</button>
+        <button className="tb" onClick={() => setShowCloud(true)} title="Optional: share patches and back up through your own Google Drive, OneDrive or Dropbox folder">☁ Cloud</button>
         <button className="tb" onClick={() => setHosting(true)} title="Pull requests, issues and CI on the hosting service">⇄ PRs &amp; Issues</button>
         <button className="tb" onClick={() => setTrackerIssues(true)} title="My Jira / Linear issues: branch, status, comment">☰ Tracker</button>
         <div className="spacer" />
@@ -515,6 +519,7 @@ export function RepoView({ path }: { path: string }) {
       {setupTab && <SetupDialog path={path} initial={setupTab} onClose={() => setSetupTab(null)} onChanged={refresh} />}
       {showAgents && <AgentsDialog path={path} onClose={() => setShowAgents(false)} onChanged={refresh} onTerminal={(dir, title) => term.change(t => addTab(t, dir, title))} />}
       {composing && <ComposerDialog path={path} files={composing} onClose={() => setComposing(null)} onRun={act} />}
+      {showCloud && <CloudDialog path={path} changed={files.length} onClose={() => setShowCloud(false)} onChanged={refresh} />}
       {sharing && <ShareDialog path={path} count={files.length} onClose={() => setSharing(false)} onChanged={refresh} />}
       {showRemotes && <RemotesDialog path={path} onClose={() => setShowRemotes(false)} onChanged={refresh} />}
       {trackerIssues && <TrackerIssuesModal path={path} onClose={() => setTrackerIssues(false)} onChanged={refresh} />}
