@@ -1,6 +1,6 @@
 //! Remotes: listing, publishing tags, cleanup and tracking. Network calls go through system git.
 
-use crate::cli::{run, Res};
+use crate::cli::{git, run, Res};
 use crate::ops::{valid_ref, with_auth};
 use git2::Repository;
 use serde::Serialize;
@@ -50,10 +50,45 @@ pub fn tag_push(path: String, remote: String, tag: Option<String>) -> Res<String
     }
 }
 
+/// Delete a branch or tag on the remote. `kind` is "branch" or "tag".
+#[tauri::command(async)]
+pub fn remote_ref_delete(path: String, remote: String, kind: String, name: String) -> Res<String> {
+    valid_ref(&name)?;
+    let prefix = match kind.as_str() {
+        "branch" => "refs/heads/",
+        "tag" => "refs/tags/",
+        _ => return Err("bad ref kind".into()),
+    };
+    let full = format!("{prefix}{name}");
+    net(&path, &remote, &["push", &remote, "--delete", &full])
+}
+
+fn valid_url(url: &str) -> Res<()> {
+    let u = url.trim();
+    // `ext::` and `fd::` are transports that run commands.
+    if u.is_empty() || u.starts_with('-') || u.starts_with("ext::") || u.starts_with("fd::") || u.contains('\n') {
+        return Err("Invalid remote URL".into());
+    }
+    Ok(())
+}
+
+#[tauri::command(async)]
+pub fn remote_set_url(path: String, name: String, url: String) -> Res<String> {
+    known(&path, &name)?;
+    valid_url(&url)?;
+    git(&path, &["remote", "set-url", &name, url.trim()])
+}
+
+#[tauri::command(async)]
+pub fn remote_rename(path: String, old: String, new: String) -> Res<String> {
+    known(&path, &old)?;
+    valid_ref(&new)?;
+    git(&path, &["remote", "rename", &old, &new])
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::cli::git;
 
     /// A repo with one commit and a bare repo added as `origin`. Returns (work, bare, root).
     pub(crate) fn with_remote(name: &str) -> (String, String, std::path::PathBuf) {
@@ -72,6 +107,25 @@ pub(crate) mod tests {
         git(&w, &["commit", "-q", "-m", "one"]).unwrap();
         git(&w, &["remote", "add", "origin", &b]).unwrap();
         (w, b, root)
+    }
+
+    #[test]
+    fn delete_refs_and_edit_remote() {
+        let (w, b, root) = with_remote("clean");
+        git(&w, &["branch", "feat"]).unwrap();
+        git(&w, &["tag", "v1"]).unwrap();
+        git(&w, &["push", "-q", "origin", "main", "feat", "v1"]).unwrap();
+        remote_ref_delete(w.clone(), "origin".into(), "branch".into(), "feat".into()).unwrap();
+        remote_ref_delete(w.clone(), "origin".into(), "tag".into(), "v1".into()).unwrap();
+        assert_eq!(git(&b, &["for-each-ref", "--format=%(refname)"]).unwrap(), "refs/heads/main");
+        assert!(remote_ref_delete(w.clone(), "origin".into(), "note".into(), "main".into()).is_err());
+
+        assert!(remote_set_url(w.clone(), "origin".into(), "ext::sh -c id".into()).is_err());
+        remote_set_url(w.clone(), "origin".into(), "https://example.com/x.git".into()).unwrap();
+        remote_rename(w.clone(), "origin".into(), "up".into()).unwrap();
+        let l = remote_list(w).unwrap();
+        assert_eq!((l[0].name.as_str(), l[0].url.as_str()), ("up", "https://example.com/x.git"));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
