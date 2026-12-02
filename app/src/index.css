@@ -291,3 +291,8 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--gold2); }
 .mcp-seg { padding: 0; flex-wrap: wrap; } .mcp-h { margin-top: 4px; }
 .mcp-tools { display: grid; gap: 4px; max-height: 28vh; overflow: auto; }
 .mcp-tool { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+
+/* Remotes and other list dialogs */
+.more-row { display: flex; align-items: center; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.more-row > b { min-width: 90px; }
+.more-row > code, .more-row > .grow { flex: 1; min-width: 0; }

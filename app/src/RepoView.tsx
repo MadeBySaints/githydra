@@ -4,7 +4,8 @@ import { ConflictView } from './Conflict'
 import { DiffView, type DiffMode } from './Diff'
 import { dragProps, dropMenuItems, dropProps, GraphList, graphWidth, PAGE_SIZE, useGraphView, VisToggle, type DragPayload, type DropTarget } from './Graph'
 import { vx } from './api_viewx'
-import { rm, type Remote } from './api_remotes'
+import { rm, splitRemoteRef, type Remote } from './api_remotes'
+import { RemotesDialog } from './Remotes'
 import { MergePreview } from './MergePreview'
 import { Palette, type PaletteItem } from './Palette'
 import { RebaseDialog } from './Rebase'
@@ -32,6 +33,7 @@ export function RepoView({ path }: { path: string }) {
   const [rows, setRows] = useState<CommitRow[]>([])
   const [files, setFiles] = useState<FileChange[]>([])
   const [remoteList, setRemoteList] = useState<Remote[]>([])
+  const [showRemotes, setShowRemotes] = useState(false)
   const [subs, setSubs] = useState<Submodule[]>([])
   const [trees, setTrees] = useState<Worktree[]>([])
   const [selected, setSelected] = useState<string | null>(null)
@@ -208,6 +210,7 @@ export function RepoView({ path }: { path: string }) {
     ]),
     { label: 'Create branch from here…', run: () => newBranch(name) },
     { label: 'Show only this in graph', run: () => gv.solo(visKey(remote ? 'remote' : 'branch', name), allKeys) },
+    ...(remote ? remoteBranchItems(name) : []),
     ...(remote ? [] : ['sep' as const,
       { label: 'Rename…', run: async () => { const n = await ask('Rename branch', { initial: name }); if (n) act(`Rename ${name}`, () => api.renameBranch(path, name, n)) } },
       ...(isCurrent ? [] : [{ label: 'Delete', danger: true, run: async () => { if (await confirm(`Delete branch ${name}?`, 'Delete')) act(`Delete ${name}`, () => api.deleteBranch(path, name, false).catch(async (x) => { if (await confirm(String(x) + '\n\nForce delete?', 'Force delete')) return api.deleteBranch(path, name, true); throw x })) } }]),
@@ -218,7 +221,15 @@ export function RepoView({ path }: { path: string }) {
     ...remoteList.map(r => ({ label: `Push tag to ${r.name}`, run: () => act(`Push tag ${t} to ${r.name}`, () => rm.pushTag(path, r.name, t), true) })),
     'sep',
     { label: 'Delete tag', danger: true, run: async () => { if (await confirm(`Delete local tag ${t}?`, 'Delete')) act(`Delete tag ${t}`, () => api.tagDelete(path, t)) } },
+    ...remoteList.map(r => ({ label: `Delete tag on ${r.name}…`, danger: true, run: () => deleteOnRemote(r.name, 'tag', t) })),
   ])
+  const deleteOnRemote = async (remote: string, kind: 'branch' | 'tag', name: string) => {
+    if (await confirm(`Delete ${kind} ${name} on ${remote}? This affects everyone who uses that remote.`, 'Delete on remote')) act(`Delete ${kind} ${name} on ${remote}`, () => rm.deleteRef(path, remote, kind, name))
+  }
+  const remoteBranchItems = (name: string) => {
+    const s = splitRemoteRef(name, remoteList)
+    return s ? ['sep' as const, { label: `Delete on ${s.remote}…`, danger: true, run: () => deleteOnRemote(s.remote, 'branch', s.branch) }] : []
+  }
   const openEditor = (file?: string) => openInDefaultEditor(path, file).then(id => toast(`Opened in ${id}`)).catch(x => toast(String(x), 'err'))
   const fileMenu = (e: React.MouseEvent, f: FileChange, isStaged: boolean) => menu(e, [
     { label: isStaged ? 'Unstage' : 'Stage', run: () => act(isStaged ? 'Unstage' : 'Stage', () => (isStaged ? api.unstage : api.stage)(path, [f.path]), true) },
@@ -253,6 +264,7 @@ export function RepoView({ path }: { path: string }) {
     { label: 'LFS: track pattern…', run: async () => { const p = await ask('Track pattern with Git LFS', { placeholder: '*.psd' }); if (p) act(`LFS track ${p}`, () => api.lfsTrack(path, p)) } },
     { label: 'Add remote…', run: async () => { const n = await ask('Remote name', { initial: 'origin' }); const u = n && await ask('Remote URL'); if (n && u) act('Add remote', () => api.remoteAdd(path, n, u)) } },
     { label: 'Add worktree…', run: async () => { const b = await ask('Branch for the new worktree'); const d = b && await ask('Worktree folder (full path)'); if (b && d) act('Add worktree', () => api.worktreeAdd(path, d, b)) } },
+    { label: 'Manage remotes…', run: () => setShowRemotes(true) },
     { label: 'Tracker issues…', hint: 'Jira / Linear', run: () => setTrackerIssues(true) },
     ...(['gitflow', 'bisect', 'hooks', 'clean', 'ignore', 'templates', 'snippets', 'notes', 'patches', 'signing'] as ToolTab[]).map(t => ({ label: `Tools: ${t}`, hint: 'workflow', run: () => setTools(t) })),
     ...(info?.local ?? []).map(b => ({ label: `Checkout ${b.name}`, hint: 'branch', run: () => act(`Checkout ${b.name}`, () => api.checkout(path, b.name)) })),
@@ -321,7 +333,7 @@ export function RepoView({ path }: { path: string }) {
               </div>
             ))}
           </div>
-          <div className="section"><h3>Remote</h3>
+          <div className="section"><h3>Remote <button className="link" onClick={() => setShowRemotes(true)} title="Add, rename, edit or remove remotes">Manage</button></h3>
             {info?.remotes.map(r => <div key={r} className="item" {...dragProps({ type: 'branch', name: r, remote: true })} {...dropProps({ name: r, remote: true }, onDrop)} onDoubleClick={() => act(`Checkout ${r}`, () => api.checkout(path, r))} onContextMenu={e => branchMenu(e, r, false, true)}><span className="dot" /><span className="ellipsis">{r}</span>{eye('remote', r)}</div>)}
             {info && info.remotes.length === 0 && <div className="faint item">No remotes</div>}
           </div>
@@ -423,6 +435,7 @@ export function RepoView({ path }: { path: string }) {
       </footer>
 
       {mp && <MergePreview repo={path} source={mp.source} target={mp.target} kind={mp.kind} onClose={() => setMp(null)} onConfirm={() => runPreviewed(mp.source, mp.target, mp.kind)} />}
+      {showRemotes && <RemotesDialog path={path} onClose={() => setShowRemotes(false)} onChanged={refresh} />}
       {trackerIssues && <TrackerIssuesModal path={path} onClose={() => setTrackerIssues(false)} onChanged={refresh} />}
       {hosting && <HostingModal path={path} branch={info?.head ?? null} onClose={() => setHosting(false)} />}
       {tools && <ToolsDialog path={path} initial={tools} onClose={() => setTools(null)} onChanged={refresh} />}
