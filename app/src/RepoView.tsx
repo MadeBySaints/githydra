@@ -14,6 +14,8 @@ import { nextPick, squashPlan } from './selection'
 import { Avatar } from './Avatar'
 import { SetupDialog, SETUP_TABS, type SetupTab } from './SetupDialog'
 import { TerminalPanel, useTerminals } from './Terminal'
+import { AgentsDialog } from './Agents'
+import { addTab } from './termstore'
 import { MergePreview } from './MergePreview'
 import { Palette, type PaletteItem } from './Palette'
 import { RebaseDialog } from './Rebase'
@@ -64,6 +66,7 @@ export function RepoView({ path }: { path: string }) {
   const [rebase, setRebase] = useState<{ base: string; commits: CommitRow[]; initial?: Record<string, TodoItem['action']> } | null>(null)
   const [picked, setPicked] = useState<string[]>([])
   const [setupTab, setSetupTab] = useState<SetupTab | null>(null)
+  const [showAgents, setShowAgents] = useState(false)
   const [tools, setTools] = useState<ToolTab | null>(null)
   const redo = useRef<string[]>([])
   const gv = useGraphView(path)
@@ -321,6 +324,7 @@ export function RepoView({ path }: { path: string }) {
     { label: 'Add remote…', run: async () => { const n = await ask('Remote name', { initial: 'origin' }); const u = n && await ask('Remote URL'); if (n && u) act('Add remote', () => api.remoteAdd(path, n, u)) } },
     { label: 'Add worktree…', run: async () => { const b = await ask('Branch for the new worktree'); const d = b && await ask('Worktree folder (full path)'); if (b && d) act('Add worktree', () => api.worktreeAdd(path, d, b)) } },
     { label: 'Manage remotes…', run: () => setShowRemotes(true) },
+    { label: 'Agents and worktrees…', hint: 'AI', run: () => setShowAgents(true) },
     ...SETUP_TABS.map(([id, label]) => ({ label: `Setup: ${label}`, hint: 'setup', run: () => setSetupTab(id) })),
     ...remoteList.map(r => ({ label: `Fetch ${r.name}`, run: () => act(`Fetch ${r.name}`, () => api.fetch(path, r.name), true) })),
     ...pushToItems.map(i => i as PaletteItem),
@@ -364,6 +368,7 @@ export function RepoView({ path }: { path: string }) {
         <button className="tb" onClick={() => openEditor()} title="Open this repository in your default editor (set it in Integrations > Editors)">↗ Editor</button>
         <button className="tb" onClick={() => setTools('gitflow')} title="Gitflow, bisect, hooks, clean, ignore, notes, patches, snippets, signing">🛠 Tools</button>
         <button className="tb" onClick={() => setSetupTab('identity')} title="Git identity and repository setup">👤 Setup</button>
+        <button className="tb" onClick={() => setShowAgents(true)} title="Worktrees and the agents working in them">🤖 Agents</button>
         <button className="tb" onClick={() => setHosting(true)} title="Pull requests, issues and CI on the hosting service">⇄ PRs &amp; Issues</button>
         <button className="tb" onClick={() => setTrackerIssues(true)} title="My Jira / Linear issues: branch, status, comment">☰ Tracker</button>
         <div className="spacer" />
@@ -501,6 +506,7 @@ export function RepoView({ path }: { path: string }) {
 
       {mp && <MergePreview repo={path} source={mp.source} target={mp.target} kind={mp.kind} onClose={() => setMp(null)} onConfirm={() => runPreviewed(mp.source, mp.target, mp.kind)} />}
       {setupTab && <SetupDialog path={path} initial={setupTab} onClose={() => setSetupTab(null)} onChanged={refresh} />}
+      {showAgents && <AgentsDialog path={path} onClose={() => setShowAgents(false)} onChanged={refresh} onTerminal={(dir, title) => term.change(t => addTab(t, dir, title))} />}
       {showRemotes && <RemotesDialog path={path} onClose={() => setShowRemotes(false)} onChanged={refresh} />}
       {trackerIssues && <TrackerIssuesModal path={path} onClose={() => setTrackerIssues(false)} onChanged={refresh} />}
       {hosting && <HostingModal path={path} branch={info?.head ?? null} onClose={() => setHosting(false)} />}

@@ -324,3 +324,9 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--gold2); }
 .term-tab.on { background: var(--panel); border-color: var(--line); color: var(--text); }
 .term-tab .x { margin-left: 6px; }
 .term-head select { background: var(--bg); color: var(--muted); border: 1px solid var(--line); border-radius: 6px; font: inherit; font-size: 12px; }
+
+/* Agents */
+.agent-card { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg2); font-size: 12.5px; }
+.agent-top { display: flex; justify-content: space-between; gap: 10px; }
+.agent-state { color: var(--faint); font-size: 12px; } .agent-state.active { color: var(--good); } .agent-state.recent { color: var(--warn); }
+.toolbar { flex-wrap: wrap; row-gap: 4px; }
