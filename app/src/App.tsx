@@ -26,7 +26,7 @@ export default function App() {
         ))}
         <button className="tab">＋</button>
         <div className="spacer" />
-        <button className="pill ghost" disabled title="Two-way GitHub sync is coming soon">GitHub Sync · Coming soon</button>
+        
       </header>
 
       <div className="main">
@@ -76,7 +76,7 @@ export default function App() {
         </aside>
       </div>
 
-      <footer className="status"><span>● main</span><span>0 ↑ 0 ↓</span><span className="spacer" /><span>Gitstar 0.0.1 · Free</span></footer>
+      <footer className="status"><span>● main</span><span>0 ↑ 0 ↓</span><span className="spacer" /><span>Gitstar 0.0.1</span></footer>
     </div>
   )
 }
