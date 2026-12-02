@@ -8,14 +8,14 @@ use git2::{Oid, Repository, Sort};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Clone, Debug)]
 pub struct RefLabel {
     pub name: String,
     pub kind: &'static str, // branch | remote | tag
     pub head: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 pub struct CommitRow {
     pub id: String,
     pub short: String,

@@ -67,10 +67,11 @@ function WipRow({ wip, gw }: { wip: Wip; gw: number }) {
 }
 
 /** Windowed commit list: only rows near the viewport are in the DOM, so huge histories stay smooth. Scrolls inside the nearest `.graph`. */
-export function GraphList({ rows, gw, selected, onSelect, onMenu, onNeedMore, dragRow, dropRef, wip }: {
+export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeedMore, dragRow, dropRef, wip }: {
   rows: CommitRow[]; gw: number; selected: string | null
+  picked?: string[]
   wip?: Wip | null
-  onSelect: (id: string) => void; onMenu: (e: React.MouseEvent, r: CommitRow) => void
+  onSelect: (id: string, e: React.MouseEvent) => void; onMenu: (e: React.MouseEvent, r: CommitRow) => void
   onNeedMore: () => void
   dragRow?: (r: CommitRow) => React.HTMLAttributes<HTMLElement>
   dropRef?: (ref: RefLabel) => React.HTMLAttributes<HTMLElement>
@@ -107,7 +108,7 @@ export function GraphList({ rows, gw, selected, onSelect, onMenu, onNeedMore, dr
     <div ref={box} className="vx-list">
       <div style={{ height: start * ROW_H }} />
       {rows.slice(start, end).map(r => (
-        <div key={r.id} className={'commit-row' + (r.id === selected ? ' selected' : '')} onClick={() => onSelect(r.id)} onContextMenu={e => onMenu(e, r)} {...dragRow?.(r)}>
+        <div key={r.id} className={'commit-row' + ((picked?.length ? picked.includes(r.id) : r.id === selected) ? ' selected' : '')} onMouseDown={e => { if (e.shiftKey) e.preventDefault() }} onClick={e => onSelect(r.id, e)} onContextMenu={e => onMenu(e, r)} {...dragRow?.(r)}>
           <span className="refs">{r.refs.map(x => <span key={x.kind + x.name} className={'badge ' + x.kind + (x.head ? ' head' : '')} {...(x.kind !== 'tag' ? dropRef?.(x) : {})}>{x.name}</span>)}</span>
           {gw > 0 ? <GraphCell row={r} width={gw} /> : <span />}
           <span className="msg" title={r.summary}>{r.summary}<IssueChips text={r.summary} /></span>
