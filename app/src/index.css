@@ -344,3 +344,21 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--gold2); }
 .share-in { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line2); border-radius: 8px; padding: 8px; font: 12px/1.4 ui-monospace, Consolas, monospace; }
 
 .cloud-view { max-height: 55vh; overflow: auto; }
+
+/* Neon commit graph */
+.commit-row { content-visibility: visible; border-bottom: 0; position: relative; }
+.commit-row:hover { background: color-mix(in srgb, var(--lc, var(--violet)) 9%, transparent); }
+.commit-row.selected { background: linear-gradient(90deg, color-mix(in srgb, var(--lc, var(--gold)) 26%, transparent), color-mix(in srgb, var(--lc, var(--gold)) 7%, transparent)); box-shadow: inset 3px 0 var(--lc, var(--gold)); }
+.commit-row .msg { border-left: 3px solid color-mix(in srgb, var(--lc, transparent) 85%, transparent); padding-left: 10px; line-height: 22px; border-radius: 2px; }
+.commit-row.merge .msg { color: var(--muted); }
+.commit-row.hist .msg { border-left: 0; padding-left: 0; }
+.graph-svg { display: block; overflow: visible; }
+.lane-glow { stroke-width: 7; opacity: .2; stroke-linecap: round; }
+.lane-line { stroke-width: 2.4; }
+.lane-lead { stroke-width: 1.5; opacity: .55; fill: none; }
+.node-halo { opacity: .22; }
+.node-face { stroke-width: 2.4; }
+.node-dot { stroke: var(--bg); stroke-width: 1.5; }
+.node-text { fill: var(--text); font-size: 9px; font-weight: 800; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.node-wip { fill: var(--bg); stroke-width: 2; stroke-dasharray: 3 3; }
+.commit-row.wip .msg { border-left-style: dashed; }

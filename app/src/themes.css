@@ -1,5 +1,14 @@
 /* Theme overrides (variable names match index.css). Default theme = BoardHydra dark violet in :root. */
 body { font-size: var(--fs, 14px); }
+/* Graph lanes: vaporwave neon. Backgrounds and UI colours are untouched. */
+:root {
+  --lane-0: #ff4fd8; --lane-1: #29e7ff; --lane-2: #b26bff; --lane-3: #39ffb0; --lane-4: #ffe45c;
+  --lane-5: #ff8a3d; --lane-6: #5d7bff; --lane-7: #ff5c8a; --lane-8: #a6ff4d; --lane-9: #f58cff;
+}
+:root[data-theme='light'] {
+  --lane-0: #d6159f; --lane-1: #007fa8; --lane-2: #7b2fd6; --lane-3: #008f62; --lane-4: #a87c00;
+  --lane-5: #d35400; --lane-6: #3350e0; --lane-7: #d11f55; --lane-8: #4e8f00; --lane-9: #a529b8;
+}
 .commit-row { height: var(--row-h, 40px); }
 
 :root[data-theme='light'] {
