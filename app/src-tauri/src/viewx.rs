@@ -24,9 +24,9 @@ fn safe_rel(file: &str) -> Res<()> {
 
 /// Paged commit log with optional ref hiding. `hidden` holds keys like `branch:main`, `remote:origin/main`, `tag:v1`.
 #[tauri::command(async)]
-pub fn commit_log_page(path: String, skip: usize, limit: usize, hidden: Vec<String>, only_current: bool) -> Res<Vec<crate::graph::CommitRow>> {
+pub fn commit_log_page(path: String, skip: usize, limit: usize, hidden: Vec<String>, only_current: bool, pinned: Option<String>) -> Res<Vec<crate::graph::CommitRow>> {
     let set: HashSet<String> = hidden.into_iter().collect();
-    crate::graph::log_page(&open(&path)?, skip, limit.min(5_000), &set, only_current)
+    crate::graph::log_page(&open(&path)?, skip, limit.min(5_000), &set, only_current, pinned.as_deref())
 }
 
 // ---------- merge preview ----------

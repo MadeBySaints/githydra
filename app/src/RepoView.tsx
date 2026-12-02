@@ -73,11 +73,11 @@ export function RepoView({ path }: { path: string }) {
   const refresh = useCallback(async () => {
     try {
       const want = Math.max(PAGE_SIZE, rowsLen.current)
-      const [i, r, f, s, w] = await Promise.all([api.openRepo(path), vx.logPage(path, 0, want, gv.hidden, gv.onlyCurrent), api.status(path), api.submodules(path).catch(() => []), api.worktrees(path).catch(() => [])])
+      const [i, r, f, s, w] = await Promise.all([api.openRepo(path), vx.logPage(path, 0, want, gv.hidden, gv.onlyCurrent, gv.pinned), api.status(path), api.submodules(path).catch(() => []), api.worktrees(path).catch(() => [])])
       setInfo(i); setRows(r); setHasMore(r.length >= want); setFiles(f); setSubs(s); setTrees(w)
       setRemoteList(await rm.list(path).catch(() => []))
     } catch (x) { toast(String(x), 'err') }
-  }, [path, toast, gv.hidden, gv.onlyCurrent])
+  }, [path, toast, gv.hidden, gv.onlyCurrent, gv.pinned])
   useEffect(() => { refresh() }, [refresh])
   useEffect(() => {
     const t = setInterval(() => api.status(path).then(setFiles).catch(() => {}), 3000)
@@ -111,10 +111,10 @@ export function RepoView({ path }: { path: string }) {
     if (loading.current || !hasMore) return
     loading.current = true
     try {
-      const r = await vx.logPage(path, rowsLen.current, PAGE_SIZE, gv.hidden, gv.onlyCurrent)
+      const r = await vx.logPage(path, rowsLen.current, PAGE_SIZE, gv.hidden, gv.onlyCurrent, gv.pinned)
       setRows(old => (old.length === rowsLen.current ? [...old, ...r] : old)); setHasMore(r.length >= PAGE_SIZE)
     } catch (x) { toast(String(x), 'err') } finally { loading.current = false }
-  }, [path, hasMore, gv.hidden, gv.onlyCurrent, toast])
+  }, [path, hasMore, gv.hidden, gv.onlyCurrent, gv.pinned, toast])
 
   // ---- drag and drop / previewed merge ----
   const onDrop = (p: DragPayload, t: DropTarget, e: React.DragEvent) => {
@@ -245,6 +245,7 @@ export function RepoView({ path }: { path: string }) {
     { label: 'Create branch from here…', run: () => newBranch(name) },
     ...compareItems({ rev: name, label: name }),
     { label: 'Show only this in graph', run: () => gv.solo(visKey(remote ? 'remote' : 'branch', name), allKeys) },
+    { label: gv.pinned === visKey(remote ? 'remote' : 'branch', name) ? 'Unpin from the left lane' : 'Pin to the left lane', run: () => gv.togglePin(visKey(remote ? 'remote' : 'branch', name)) },
     ...(remote ? remoteBranchItems(name) : upstreamItems(name)),
     ...(remote ? [] : ['sep' as const,
       { label: 'Rename…', run: async () => { const n = await ask('Rename branch', { initial: name }); if (n) act(`Rename ${name}`, () => api.renameBranch(path, name, n)) } },
@@ -383,7 +384,7 @@ export function RepoView({ path }: { path: string }) {
           <div className="section"><h3>Local</h3>
             {info?.local.map(b => (
               <div key={b.name} className={'item' + (b.current ? ' current' : '')} {...dragProps({ type: 'branch', name: b.name, remote: false })} {...dropProps({ name: b.name, remote: false }, onDrop)} onDoubleClick={() => !b.current && act(`Checkout ${b.name}`, () => api.checkout(path, b.name))} onContextMenu={e => branchMenu(e, b.name, b.current)}>
-                <span className="dot" /><span className="ellipsis">{b.name}</span>{eye('branch', b.name)}
+                <span className="dot" /><span className="ellipsis">{b.name}</span>{gv.pinned === visKey('branch', b.name) && <span title="Pinned to the left lane">📌</span>}{eye('branch', b.name)}
                 {(b.ahead > 0 || b.behind > 0) && <span className="count">{b.ahead}↑ {b.behind}↓</span>}
               </div>
             ))}
