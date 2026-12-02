@@ -340,3 +340,5 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--gold2); }
 
 .conflict .side.idea { grid-column: 1 / -1; }
 .conf.high { color: var(--good); } .conf.medium { color: var(--warn); } .conf.low { color: var(--bad); }
+
+.share-in { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line2); border-radius: 8px; padding: 8px; font: 12px/1.4 ui-monospace, Consolas, monospace; }
