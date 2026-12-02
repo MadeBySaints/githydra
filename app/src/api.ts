@@ -8,7 +8,7 @@ export type RepoInfo = {
 }
 export type RefLabel = { name: string; kind: 'branch' | 'remote' | 'tag'; head: boolean }
 export type CommitRow = {
-  id: string; short: string; summary: string; author: string; time: number; refs: RefLabel[]
+  id: string; short: string; summary: string; body?: string; author: string; time: number; refs: RefLabel[]
   lane: number; pass: number[]; merge_in: number[]; from_above: boolean; to_parents: number[]
 }
 export type FileChange = { path: string; staged: string | null; unstaged: string | null }

@@ -20,6 +20,8 @@ pub struct CommitRow {
     pub id: String,
     pub short: String,
     pub summary: String,
+    /// first line of the description, for the graph preview
+    pub body: String,
     pub author: String,
     pub time: i64,
     pub refs: Vec<RefLabel>,
@@ -167,6 +169,7 @@ pub fn log_page(repo: &Repository, skip: usize, limit: usize, hidden: &HashSet<S
             id: oid.to_string(),
             short: oid.to_string()[..7].to_string(),
             summary: c.summary().unwrap_or("").to_string(),
+            body: preview(c.body().unwrap_or("")),
             author: sig.name().unwrap_or("?").to_string(),
             time: c.time().seconds(),
             refs: refs.remove(&oid).unwrap_or_default(),
@@ -178,6 +181,16 @@ pub fn log_page(repo: &Repository, skip: usize, limit: usize, hidden: &HashSet<S
         });
     }
     Ok(rows)
+}
+
+/// First meaningful line of a commit description (trailers like Co-Authored-By are skipped), capped.
+pub(crate) fn preview(body: &str) -> String {
+    const TRAILERS: [&str; 3] = ["co-authored-by:", "signed-off-by:", "reviewed-by:"];
+    body.lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty() && !TRAILERS.iter().any(|t| l.to_ascii_lowercase().starts_with(t)))
+        .map(|l| l.chars().take(160).collect())
+        .unwrap_or_default()
 }
 
 fn free_lane(lanes: &mut Vec<Option<Oid>>) -> usize {
@@ -199,6 +212,13 @@ mod tests {
         let sig = Signature::now("T", "t@t").unwrap();
         let tree = repo.find_tree(repo.treebuilder(None).unwrap().write().unwrap()).unwrap();
         repo.commit(update, &sig, &sig, msg, &tree, parents).unwrap()
+    }
+
+    #[test]
+    fn preview_skips_trailers() {
+        assert_eq!(preview("\n  Why it changed.\nmore"), "Why it changed.");
+        assert_eq!(preview("Co-Authored-By: x <y>\nSigned-off-by: z"), "");
+        assert_eq!(preview(&"é".repeat(500)).chars().count(), 160);
     }
 
     #[test]

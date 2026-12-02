@@ -128,6 +128,8 @@ export function RepoView({ path }: { path: string }) {
     } catch (x) { toast(String(x), 'err') } finally { loading.current = false }
   }, [path, hasMore, gv.hidden, gv.onlyCurrent, gv.pinned, toast])
 
+  const loadStats = useCallback((shas: string[]) => vx.stats(path, shas), [path])
+
   // ---- drag and drop / previewed merge ----
   const onDrop = (p: DragPayload, t: DropTarget, e: React.DragEvent) => {
     const items = dropMenuItems({
@@ -449,8 +451,8 @@ export function RepoView({ path }: { path: string }) {
           {center.kind === 'compare' && <CompareView key={center.a.rev + center.b.rev} path={path} a={center.a} b={center.b} onSelect={selectCommit} onClose={() => setCenter({ kind: 'graph' })} />}
           {center.kind === 'graph' && <>
             {found && <div className="found-bar">{found.label}<button className="link" onClick={() => { setFound(null); setQuery('') }}>Clear</button></div>}
-            <div className="graph-head"><span>Branch / Tag</span><span style={{ width: gw }}>{gw > 0 && 'Graph'}</span><span>Message</span><span>Author</span><span>When</span></div>
-            <GraphList rows={shown} gw={gw} selected={selected} picked={picked} onMenu={commitMenu} onNeedMore={loadMore}
+            <div className="graph-head"><span>Branch / Tag</span><span style={{ width: gw }}>{gw > 0 && 'Graph'}</span><span>Message</span><span className="author">Author</span><span className="stat-cell">Changes</span><span className="sha">SHA</span><span className="when">When</span></div>
+            <GraphList loadStats={loadStats} rows={shown} gw={gw} selected={selected} picked={picked} onMenu={commitMenu} onNeedMore={loadMore}
               onSelect={(id, e) => {
                 const next = nextPick(shown.map(r => r.id), picked, selected, id, e.ctrlKey || e.metaKey, e.shiftKey)
                 setPicked(next)
