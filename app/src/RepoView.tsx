@@ -14,6 +14,7 @@ import { CommitExtras } from './ToolsMsg'
 import { AiExplain, AiGenerateButton } from './IntegAi'
 import { CommitNote, SignatureBadge } from './ToolsGit'
 import { CiBadge, HostingModal } from './Hosting'
+import { hx } from './api_hosting'
 import { openInDefaultEditor } from './api_editors'
 import { IssueChips, TrackerIssuesModal } from './TrackerIssues'
 
@@ -328,7 +329,7 @@ export function RepoView({ path }: { path: string }) {
           <div className="ad">
             <small>Sponsored</small><strong>BoardHydra</strong>
             <p>Run your whole team from one board. Free to start.</p>
-            <a href="https://boardhydra.com" target="_blank" rel="noreferrer">Take a look →</a>
+            <a href="https://boardhydra.com" onClick={e => { e.preventDefault(); hx.openUrl('https://boardhydra.com').catch(x => toast(String(x), 'err')) }}>Take a look →</a>
           </div>
         </aside>
 
@@ -345,7 +346,7 @@ export function RepoView({ path }: { path: string }) {
           {center.kind === 'history' && <div className="diff"><div className="diff-head"><b>History · {center.file}</b><button className="tab" style={{ marginLeft: 'auto' }} onClick={() => setCenter({ kind: 'graph' })}>Close ×</button></div>
             {center.entries.map(h => <div key={h.sha} className="commit-row hist" onClick={() => { selectCommit(h.sha); openCommitDiff(h.sha, center.file) }}><code>{h.sha.slice(0, 7)}</code><span className="msg">{h.summary}</span><span className="author">{h.author}</span><span className="when">{ago(h.time)}</span></div>)}</div>}
           {center.kind === 'graph' && <>
-            <div className="graph-head"><span>Branch / Tag</span><span style={{ width: gw }}>Graph</span><span>Message</span><span>Author</span><span>When</span></div>
+            <div className="graph-head"><span>Branch / Tag</span><span style={{ width: gw }}>{gw > 0 && 'Graph'}</span><span>Message</span><span>Author</span><span>When</span></div>
             <GraphList rows={shown} gw={gw} selected={selected} onSelect={selectCommit} onMenu={commitMenu} onNeedMore={loadMore}
               dragRow={r => dragProps({ type: 'commit', id: r.id, short: r.short })}
               dropRef={x => dropProps({ name: x.name, remote: x.kind === 'remote' }, onDrop)} />

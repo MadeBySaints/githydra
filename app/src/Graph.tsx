@@ -6,6 +6,7 @@ import { IssueChips } from './TrackerIssues'
 
 const COLORS = ['#f2c35b', '#5ee0ff', '#c69bff', '#5be38c', '#ff8fa3', '#ffb53a', '#7aa2ff']
 const LANE_W = 14, ROW_H = 40, PAD = 14
+const MIN_GRAPH_W = 60 // fits the "GRAPH" column header
 export const laneX = (l: number) => PAD + l * LANE_W
 const col = (l: number) => COLORS[l % COLORS.length]
 
@@ -17,7 +18,7 @@ export function graphWidth(rows: CommitRow[]): number {
     for (const l of r.merge_in) m = Math.max(m, l)
     for (const l of r.to_parents) m = Math.max(m, l)
   }
-  return laneX(m) + PAD
+  return Math.max(laneX(m) + PAD, MIN_GRAPH_W)
 }
 
 /** One row of the commit graph: pass-through lines, merges in from above, the node, and lines to parents below. */
