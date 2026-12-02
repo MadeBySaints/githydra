@@ -1,0 +1,392 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ago, api, type BlameLine, type CommitDetail, type CommitRow, type FileChange, type HistoryEntry, type RepoInfo, type Submodule, type Worktree } from './api'
+import { ConflictView } from './Conflict'
+import { DiffView, type DiffMode } from './Diff'
+import { GraphCell, graphWidth } from './Graph'
+import { Palette, type PaletteItem } from './Palette'
+import { RebaseDialog } from './Rebase'
+import { useUi } from './ui'
+
+type Center =
+  | { kind: 'graph' }
+  | { kind: 'diff'; title: string; text: string; mode: DiffMode; file?: string }
+  | { kind: 'conflict'; file: string; source: string }
+  | { kind: 'blame'; file: string; lines: BlameLine[] }
+  | { kind: 'history'; file: string; entries: HistoryEntry[] }
+
+export function RepoView({ path }: { path: string }) {
+  const { ask, confirm, menu, toast } = useUi()
+  const [info, setInfo] = useState<RepoInfo | null>(null)
+  const [rows, setRows] = useState<CommitRow[]>([])
+  const [files, setFiles] = useState<FileChange[]>([])
+  const [subs, setSubs] = useState<Submodule[]>([])
+  const [trees, setTrees] = useState<Worktree[]>([])
+  const [selected, setSelected] = useState<string | null>(null)
+  const [detail, setDetail] = useState<CommitDetail | null>(null)
+  const [center, setCenter] = useState<Center>({ kind: 'graph' })
+  const [tab, setTab] = useState<'changes' | 'commit'>('changes')
+  const [query, setQuery] = useState('')
+  const [msg, setMsg] = useState('')
+  const [amendOn, setAmendOn] = useState(false)
+  const [busy, setBusy] = useState('')
+  const [term, setTerm] = useState<string[] | null>(null)
+  const [palette, setPalette] = useState(false)
+  const [rebase, setRebase] = useState<{ base: string; commits: CommitRow[] } | null>(null)
+  const redo = useRef<string[]>([])
+
+  const log = useCallback((line: string) => setTerm(t => [...(t ?? []), line].slice(-300)), [])
+
+  const refresh = useCallback(async () => {
+    try {
+      const [i, r, f, s, w] = await Promise.all([api.openRepo(path), api.log(path), api.status(path), api.submodules(path).catch(() => []), api.worktrees(path).catch(() => [])])
+      setInfo(i); setRows(r); setFiles(f); setSubs(s); setTrees(w)
+    } catch (x) { toast(String(x), 'err') }
+  }, [path, toast])
+  useEffect(() => { refresh() }, [refresh])
+  useEffect(() => {
+    const t = setInterval(() => api.status(path).then(setFiles).catch(() => {}), 3000)
+    const f = () => refresh()
+    window.addEventListener('focus', f)
+    return () => { clearInterval(t); window.removeEventListener('focus', f) }
+  }, [path, refresh])
+
+  /** Run an operation, show its result, and always refresh (even on failure: a merge may have left conflicts). */
+  const act = useCallback(async (label: string, fn: () => Promise<unknown>, keepRedo = false) => {
+    setBusy(label); if (!keepRedo) redo.current = []
+    log('$ ' + label)
+    try {
+      const r = await fn()
+      const out = typeof r === 'string' && r.trim() ? r.trim() : ''
+      if (out) log(out)
+      toast(out ? `${label}\n${out.split('\n').slice(-3).join('\n')}` : label + ' ✓')
+    } catch (x) { log(String(x)); toast(String(x), 'err') }
+    finally { setBusy(''); await refresh() }
+  }, [log, refresh, toast])
+
+  const staged = files.filter(f => f.staged)
+  const unstaged = files.filter(f => f.unstaged && f.unstaged !== '!')
+  const conflicts = files.filter(f => f.unstaged === '!')
+  const current = info?.local.find(b => b.current)
+
+  // ---- viewers ----
+  const openDiff = async (file: string, isStaged: boolean) => {
+    try { setCenter({ kind: 'diff', title: file, text: await api.diff(path, file, isStaged), mode: isStaged ? 'staged' : 'unstaged', file }) } catch (x) { toast(String(x), 'err') }
+  }
+  const openCommitDiff = async (sha: string, file: string) => {
+    try { setCenter({ kind: 'diff', title: `${file} @ ${sha.slice(0, 7)}`, text: await api.commitFileDiff(path, sha, file), mode: 'commit', file }) } catch (x) { toast(String(x), 'err') }
+  }
+  const openBlame = async (file: string) => { try { setCenter({ kind: 'blame', file, lines: await api.blame(path, file) }) } catch (x) { toast(String(x), 'err') } }
+  const openHistory = async (file: string) => { try { setCenter({ kind: 'history', file, entries: await api.fileHistory(path, file) }) } catch (x) { toast(String(x), 'err') } }
+  const openConflict = async (file: string) => { try { setCenter({ kind: 'conflict', file, source: await api.readFile(path, file) }) } catch (x) { toast(String(x), 'err') } }
+  const selectCommit = async (sha: string) => {
+    setSelected(sha); setTab('commit')
+    try { setDetail(await api.commitDetail(path, sha)) } catch (x) { toast(String(x), 'err') }
+  }
+  const applyPatch = async (patch: string, reverse: boolean) => {
+    try {
+      await api.applyPatch(path, patch, reverse)
+      if (center.kind === 'diff' && center.file) setCenter({ ...center, text: await api.diff(path, center.file, reverse) })
+      refresh()
+    } catch (x) { toast(String(x), 'err') }
+  }
+
+  // ---- actions ----
+  const newBranch = async (from: string | null) => {
+    const name = await ask('New branch name', { placeholder: 'feature/my-change', ok: 'Create & checkout' })
+    if (name) act(`Create branch ${name}`, () => api.createBranch(path, name, from, true))
+  }
+  const doStash = async () => { const m = await ask('Stash message (optional)', { ok: 'Stash' }); act('Stash changes', () => api.stashPush(path, m ?? undefined)) }
+  const undo = () => act('Undo', async () => {
+    const [e] = await api.reflog(path, 1)
+    if (!e) throw new Error('Nothing to undo')
+    redo.current.push(e.new)
+    await api.reset(path, e.old, 'keep')
+    return `HEAD back to ${e.old.slice(0, 7)} (${e.message})`
+  }, true)
+  const redoIt = () => act('Redo', async () => {
+    const to = redo.current.pop()
+    if (!to) throw new Error('Nothing to redo')
+    await api.reset(path, to, 'keep')
+    return `HEAD forward to ${to.slice(0, 7)}`
+  }, true)
+  const doCommit = () => {
+    if (amendOn) act('Amend commit', async () => { await api.amend(path, msg || undefined); setMsg(''); setAmendOn(false) })
+    else act('Commit', async () => { await api.commit(path, msg); setMsg('') })
+  }
+  const tagHere = async (sha: string) => {
+    const name = await ask('Tag name', { placeholder: 'v1.0.0' })
+    if (!name) return
+    const m = await ask('Tag message (optional, makes an annotated tag)', { ok: 'Create tag' })
+    act(`Create tag ${name}`, () => api.tagCreate(path, name, sha, m ?? undefined))
+  }
+  const interactive = async (sha: string) => {
+    const idx = rows.findIndex(r => r.id === sha)
+    const head = rows.findIndex(r => r.refs.some(x => x.head))
+    if (idx < 0 || head < 0 || idx <= head) { toast('Pick a commit below your current branch tip', 'err'); return }
+    const commits = rows.slice(head, idx)
+    if (commits.some(c => c.to_parents.length > 1)) { toast('Interactive rebase over merge commits is not supported', 'err'); return }
+    setRebase({ base: sha, commits })
+  }
+
+  const commitMenu = (e: React.MouseEvent, r: CommitRow) => menu(e, [
+    { label: 'Checkout (detached)', run: () => act(`Checkout ${r.short}`, () => api.checkout(path, r.id)) },
+    { label: 'Create branch here…', run: () => newBranch(r.id) },
+    { label: 'Create tag here…', run: () => tagHere(r.id) },
+    'sep',
+    { label: 'Cherry-pick', run: () => act(`Cherry-pick ${r.short}`, () => api.cherryPick(path, r.id)) },
+    { label: 'Revert', run: () => act(`Revert ${r.short}`, () => api.revert(path, r.id)) },
+    { label: 'Interactive rebase from here…', run: () => interactive(r.id) },
+    'sep',
+    { label: 'Reset current branch here (soft)', run: () => act(`Reset soft ${r.short}`, () => api.reset(path, r.id, 'soft')) },
+    { label: 'Reset here (mixed)', run: () => act(`Reset mixed ${r.short}`, () => api.reset(path, r.id, 'mixed')) },
+    { label: 'Reset here (hard)…', danger: true, run: async () => { if (await confirm(`Hard reset to ${r.short}? Uncommitted work is lost.`, 'Hard reset')) act(`Reset hard ${r.short}`, () => api.reset(path, r.id, 'hard')) } },
+    'sep',
+    { label: 'Copy SHA', run: () => { navigator.clipboard.writeText(r.id); toast('Copied ' + r.short) } },
+  ])
+  const branchMenu = (e: React.MouseEvent, name: string, isCurrent: boolean, remote = false) => menu(e, [
+    { label: 'Checkout', run: () => act(`Checkout ${name}`, () => api.checkout(path, name)) },
+    ...(isCurrent ? [] : [
+      { label: `Merge into ${info?.head ?? 'current'}`, run: () => act(`Merge ${name}`, () => api.merge(path, name)) },
+      { label: `Rebase ${info?.head ?? 'current'} onto this`, run: () => act(`Rebase onto ${name}`, () => api.rebase(path, name)) },
+    ]),
+    { label: 'Create branch from here…', run: () => newBranch(name) },
+    ...(remote ? [] : ['sep' as const,
+      { label: 'Rename…', run: async () => { const n = await ask('Rename branch', { initial: name }); if (n) act(`Rename ${name}`, () => api.renameBranch(path, name, n)) } },
+      ...(isCurrent ? [] : [{ label: 'Delete', danger: true, run: async () => { if (await confirm(`Delete branch ${name}?`, 'Delete')) act(`Delete ${name}`, () => api.deleteBranch(path, name, false).catch(async (x) => { if (await confirm(String(x) + '\n\nForce delete?', 'Force delete')) return api.deleteBranch(path, name, true); throw x })) } }]),
+    ]),
+  ])
+  const fileMenu = (e: React.MouseEvent, f: FileChange, isStaged: boolean) => menu(e, [
+    { label: isStaged ? 'Unstage' : 'Stage', run: () => act(isStaged ? 'Unstage' : 'Stage', () => (isStaged ? api.unstage : api.stage)(path, [f.path]), true) },
+    { label: 'View diff', run: () => openDiff(f.path, isStaged) },
+    { label: 'Blame', run: () => openBlame(f.path) },
+    { label: 'File history', run: () => openHistory(f.path) },
+    ...(isStaged ? [] : ['sep' as const, { label: 'Discard changes…', danger: true, run: async () => { if (await confirm(`Discard all changes to ${f.path}? This cannot be undone.`, 'Discard')) act('Discard', () => api.discard(path, [f.path])) } }]),
+  ])
+
+  // ---- filtering & palette ----
+  const q = query.trim().toLowerCase()
+  const shown = useMemo(() => !q ? rows : rows.filter(r => r.summary.toLowerCase().includes(q) || r.author.toLowerCase().includes(q) || r.id.startsWith(q) || r.refs.some(x => x.name.toLowerCase().includes(q))), [rows, q])
+  const gw = q ? 0 : graphWidth(rows)
+
+  const paletteItems: PaletteItem[] = useMemo(() => [
+    { label: 'Fetch', run: () => act('Fetch', () => api.fetch(path), true) },
+    { label: 'Pull', run: () => act('Pull', () => api.pull(path, false)) },
+    { label: 'Pull (rebase)', run: () => act('Pull --rebase', () => api.pull(path, true)) },
+    { label: 'Push', run: () => act('Push', () => api.push(path, false), true) },
+    { label: 'Force push (with lease)', run: () => act('Force push', () => api.push(path, true), true) },
+    { label: 'New branch…', run: () => newBranch(null) },
+    { label: 'Stash changes…', run: doStash },
+    { label: 'Pop latest stash', run: () => act('Stash pop', () => api.stashApply(path, 0, true)) },
+    { label: 'Undo', run: undo }, { label: 'Redo', run: redoIt },
+    { label: 'Toggle terminal / output', run: () => setTerm(t => (t ? null : [])) },
+    { label: 'Update submodules', run: () => act('Update submodules', () => api.submoduleUpdate(path)) },
+    { label: 'LFS: list tracked files', run: () => act('LFS files', () => api.lfsFiles(path), true) },
+    { label: 'LFS: track pattern…', run: async () => { const p = await ask('Track pattern with Git LFS', { placeholder: '*.psd' }); if (p) act(`LFS track ${p}`, () => api.lfsTrack(path, p)) } },
+    { label: 'Add remote…', run: async () => { const n = await ask('Remote name', { initial: 'origin' }); const u = n && await ask('Remote URL'); if (n && u) act('Add remote', () => api.remoteAdd(path, n, u)) } },
+    { label: 'Add worktree…', run: async () => { const b = await ask('Branch for the new worktree'); const d = b && await ask('Worktree folder (full path)'); if (b && d) act('Add worktree', () => api.worktreeAdd(path, d, b)) } },
+    ...(info?.local ?? []).map(b => ({ label: `Checkout ${b.name}`, hint: 'branch', run: () => act(`Checkout ${b.name}`, () => api.checkout(path, b.name)) })),
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  ], [info, path])
+
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette(true) }
+      else if ((e.ctrlKey || e.metaKey) && e.key === '`') { e.preventDefault(); setTerm(t => (t ? null : [])) }
+      else if (e.key === 'F5') { e.preventDefault(); refresh() }
+    }
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
+  }, [refresh])
+
+  const opLabel = { merge: 'Merge', rebase: 'Rebase', 'cherry-pick': 'Cherry-pick', revert: 'Revert', none: '' }[info?.state ?? 'none']
+
+  return (
+    <div className="repo">
+      <div className="toolbar">
+        <button className="tb" onClick={undo} title="Undo last HEAD move">↶ Undo</button>
+        <button className="tb" onClick={redoIt}>↷ Redo</button>
+        <span className="vsep" />
+        <button className="tb" onClick={() => act('Fetch', () => api.fetch(path), true)}>⟳ Fetch</button>
+        <Split label="⇣ Pull" onMain={() => act('Pull', () => api.pull(path, false))} items={[{ label: 'Pull (merge)', run: () => act('Pull', () => api.pull(path, false)) }, { label: 'Pull (rebase)', run: () => act('Pull --rebase', () => api.pull(path, true)) }]} />
+        <Split label={`⇡ Push${current && current.ahead ? ` ${current.ahead}` : ''}`} onMain={() => act('Push', () => api.push(path, false), true)} items={[{ label: 'Push', run: () => act('Push', () => api.push(path, false), true) }, { label: 'Force push (with lease)…', danger: true, run: async () => { if (await confirm('Force push with lease to the remote branch?', 'Force push')) act('Force push', () => api.push(path, true), true) } }]} />
+        <span className="vsep" />
+        <button className="tb" onClick={() => newBranch(null)}>⑂ Branch</button>
+        <button className="tb" onClick={doStash}>⤓ Stash</button>
+        <button className="tb" onClick={() => act('Stash pop', () => api.stashApply(path, 0, true))} disabled={!info?.stashes.length}>⤒ Pop</button>
+        <span className="vsep" />
+        <button className="tb" onClick={() => setTerm(t => (t ? null : []))}>⌨ Terminal</button>
+        <div className="spacer" />
+        {busy && <span className="busy">{busy}…</span>}
+        <input className="search" placeholder="Search commits (message, author, sha, branch)" value={query} onChange={e => setQuery(e.target.value)} />
+        <button className="tb" onClick={() => setPalette(true)} title="Command palette (Ctrl+K)">⌘K</button>
+      </div>
+
+      {info && info.state !== 'none' && (
+        <div className="opbar">
+          <b>{opLabel} in progress.</b> {conflicts.length ? `${conflicts.length} conflicted file${conflicts.length > 1 ? 's' : ''} to resolve.` : 'Ready to continue.'}
+          <span className="spacer" />
+          <button className="btn" style={{ width: 'auto', margin: 0, padding: '4px 12px' }} onClick={() => act('Continue', () => api.opContinue(path))}>Continue</button>
+          {info.state !== 'merge' && <button className="tab" onClick={() => act('Skip', () => api.opSkip(path))}>Skip</button>}
+          <button className="tab" onClick={() => act('Abort', () => api.opAbort(path))}>Abort</button>
+        </div>
+      )}
+
+      <div className="main">
+        <aside className="side">
+          <div className="section"><h3>Local</h3>
+            {info?.local.map(b => (
+              <div key={b.name} className={'item' + (b.current ? ' current' : '')} onDoubleClick={() => !b.current && act(`Checkout ${b.name}`, () => api.checkout(path, b.name))} onContextMenu={e => branchMenu(e, b.name, b.current)}>
+                <span className="dot" /><span className="ellipsis">{b.name}</span>
+                {(b.ahead > 0 || b.behind > 0) && <span className="count">{b.ahead}↑ {b.behind}↓</span>}
+              </div>
+            ))}
+          </div>
+          <div className="section"><h3>Remote</h3>
+            {info?.remotes.map(r => <div key={r} className="item" onDoubleClick={() => act(`Checkout ${r}`, () => api.checkout(path, r))} onContextMenu={e => branchMenu(e, r, false, true)}><span className="dot" /><span className="ellipsis">{r}</span></div>)}
+            {info && info.remotes.length === 0 && <div className="faint item">No remotes</div>}
+          </div>
+          <div className="section"><h3>Tags</h3>
+            {info?.tags.map(t => <div key={t} className="item" onDoubleClick={() => act(`Checkout ${t}`, () => api.checkout(path, t))}
+              onContextMenu={e => menu(e, [{ label: 'Checkout', run: () => act(`Checkout ${t}`, () => api.checkout(path, t)) }, { label: 'Delete tag', danger: true, run: () => act(`Delete tag ${t}`, () => api.tagDelete(path, t)) }])}><span className="dot" /><span className="ellipsis">{t}</span></div>)}
+          </div>
+          <div className="section"><h3>Stashes</h3>
+            {info?.stashes.map((s, i) => <div key={i} className="item" onContextMenu={e => menu(e, [
+              { label: 'Apply', run: () => act('Apply stash', () => api.stashApply(path, i, false)) },
+              { label: 'Pop', run: () => act('Pop stash', () => api.stashApply(path, i, true)) },
+              { label: 'Drop', danger: true, run: () => act('Drop stash', () => api.stashDrop(path, i)) }])}><span className="dot" /><span className="ellipsis">{s}</span></div>)}
+          </div>
+          {subs.length > 0 && <div className="section"><h3>Submodules <button className="link" onClick={() => act('Update submodules', () => api.submoduleUpdate(path))}>Update</button></h3>
+            {subs.map(s => <div key={s.name} className="item" title={s.url}><span className="dot" /><span className="ellipsis">{s.path}</span></div>)}</div>}
+          {trees.length > 1 && <div className="section"><h3>Worktrees</h3>
+            {trees.map((w, i) => <div key={w.path} className="item" title={w.path} onContextMenu={e => i > 0 && menu(e, [{ label: 'Remove worktree', danger: true, run: () => act('Remove worktree', () => api.worktreeRemove(path, w.path)) }])}><span className="dot" /><span className="ellipsis">{w.branch || w.path}</span></div>)}</div>}
+          <div className="spacer" />
+          <div className="ad">
+            <small>Sponsored</small><strong>BoardHydra</strong>
+            <p>Run your whole team from one board. Free to start.</p>
+            <a href="https://boardhydra.com" target="_blank" rel="noreferrer">Take a look →</a>
+          </div>
+        </aside>
+
+        <section className="graph">
+          {center.kind === 'diff' && <DiffView title={center.title} text={center.text} mode={center.mode} onClose={() => setCenter({ kind: 'graph' })}
+            onApply={center.mode === 'commit' ? undefined : applyPatch}
+            extra={center.file && <><button className="link" onClick={() => openBlame(center.file!)}>Blame</button><button className="link" onClick={() => openHistory(center.file!)}>History</button></>} />}
+          {center.kind === 'conflict' && <ConflictView file={center.file} source={center.source} onClose={() => setCenter({ kind: 'graph' })}
+            onSave={c => act(`Resolve ${center.file}`, () => api.writeResolution(path, center.file, c)).then(() => setCenter({ kind: 'graph' }))}
+            onSide={s => act(`Resolve ${center.file} (${s})`, () => api.resolveSide(path, center.file, s)).then(() => setCenter({ kind: 'graph' }))} />}
+          {center.kind === 'blame' && <div className="diff"><div className="diff-head"><b>Blame · {center.file}</b><button className="tab" style={{ marginLeft: 'auto' }} onClick={() => setCenter({ kind: 'graph' })}>Close ×</button></div>
+            {center.lines.map((l, i) => <div key={i} className="blame-row" onClick={() => selectCommit(l.sha)}><code>{l.sha.slice(0, 7)}</code><span className="author">{l.author}</span><span className="when">{ago(l.time)}</span><pre>{l.text || ' '}</pre></div>)}</div>}
+          {center.kind === 'history' && <div className="diff"><div className="diff-head"><b>History · {center.file}</b><button className="tab" style={{ marginLeft: 'auto' }} onClick={() => setCenter({ kind: 'graph' })}>Close ×</button></div>
+            {center.entries.map(h => <div key={h.sha} className="commit-row hist" onClick={() => { selectCommit(h.sha); openCommitDiff(h.sha, center.file) }}><code>{h.sha.slice(0, 7)}</code><span className="msg">{h.summary}</span><span className="author">{h.author}</span><span className="when">{ago(h.time)}</span></div>)}</div>}
+          {center.kind === 'graph' && <>
+            <div className="graph-head"><span>Branch / Tag</span><span style={{ width: gw }}>Graph</span><span>Message</span><span>Author</span><span>When</span></div>
+            {shown.map(r => (
+              <div key={r.id} className={'commit-row' + (r.id === selected ? ' selected' : '')} onClick={() => selectCommit(r.id)} onContextMenu={e => commitMenu(e, r)}>
+                <span className="refs">{r.refs.map(x => <span key={x.kind + x.name} className={'badge ' + x.kind + (x.head ? ' head' : '')}>{x.name}</span>)}</span>
+                {gw > 0 ? <GraphCell row={r} width={gw} /> : <span />}
+                <span className="msg" title={r.summary}>{r.summary}</span>
+                <span className="author">{r.author}</span><span className="when">{ago(r.time)}</span>
+              </div>
+            ))}
+            {shown.length === 0 && info && <div className="empty small">{q ? 'No commits match.' : 'No commits yet.'}</div>}
+          </>}
+        </section>
+
+        <aside className="detail">
+          <div className="seg">
+            <button className={'tab' + (tab === 'changes' ? ' active' : '')} onClick={() => setTab('changes')}>Changes ({files.length})</button>
+            <button className={'tab' + (tab === 'commit' ? ' active' : '')} onClick={() => setTab('commit')} disabled={!detail}>Commit</button>
+          </div>
+          {tab === 'commit' && detail && (
+            <div className="card">
+              <h3 style={{ fontSize: 14 }}>{detail.message.split('\n')[0]}</h3>
+              {detail.message.split('\n').slice(1).join('\n').trim() && <pre className="body">{detail.message.split('\n').slice(1).join('\n').trim()}</pre>}
+              <div className="faint">{detail.author} · {ago(detail.time)} · <code>{detail.id.slice(0, 10)}</code></div>
+              {detail.parents.length > 0 && <div className="faint">Parents: {detail.parents.map(p => <code key={p} className="plink" onClick={() => selectCommit(p)}>{p.slice(0, 7)} </code>)}</div>}
+              <h3 style={{ marginTop: 10 }}>{detail.files.length} file{detail.files.length === 1 ? '' : 's'}</h3>
+              {detail.files.map(f => (
+                <div key={f.path} className="file" onClick={() => openCommitDiff(detail.id, f.path)} onContextMenu={e => menu(e, [{ label: 'Blame', run: () => openBlame(f.path) }, { label: 'File history', run: () => openHistory(f.path) }])}>
+                  <span className={'m ' + (f.status === 'A' ? 'a' : f.status === 'D' ? 'd' : 'mod')}>{f.status}</span>
+                  <span className="fname">{f.path}</span><span className="stat"><i className="p">+{f.additions}</i> <i className="n">−{f.deletions}</i></span>
+                </div>
+              ))}
+            </div>
+          )}
+          {tab === 'changes' && <>
+            {conflicts.length > 0 && <div className="card conflict-card"><h3>Conflicts ({conflicts.length})</h3>
+              {conflicts.map(f => <div key={f.path} className="file" onClick={() => openConflict(f.path)}><span className="m d">!</span><span className="fname">{f.path}</span><span className="link">Resolve</span></div>)}</div>}
+            <Files title={`Staged (${staged.length})`} items={staged} isStaged onAll={fs => act('Unstage', () => api.unstage(path, fs), true)} onOpen={f => openDiff(f.path, true)} onMenu={(e, f) => fileMenu(e, f, true)} />
+            <Files title={`Unstaged (${unstaged.length})`} items={unstaged} onAll={fs => act('Stage', () => api.stage(path, fs), true)} onOpen={f => openDiff(f.path, false)} onMenu={(e, f) => fileMenu(e, f, false)} />
+            <div className="card">
+              <h3>{amendOn ? 'Amend last commit' : `Commit${info?.head ? ` to ${info.head}` : ''}`}</h3>
+              <textarea rows={4} placeholder={amendOn ? 'New message (blank keeps the old one)' : 'Summary'} value={msg} onChange={e => setMsg(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && (amendOn || (msg.trim() && staged.length))) doCommit() }} />
+              <label className="check"><input type="checkbox" checked={amendOn} onChange={e => setAmendOn(e.target.checked)} /> Amend previous commit</label>
+              <button className="btn" disabled={amendOn ? false : !msg.trim() || staged.length === 0} onClick={doCommit}>{amendOn ? 'Amend' : 'Commit'}</button>
+            </div>
+          </>}
+        </aside>
+      </div>
+
+      {term && <Terminal lines={term} onClose={() => setTerm(null)} onRun={async line => {
+        setTerm(t => [...(t ?? []), '> ' + line])
+        try { const r = await api.terminal(path, line); setTerm(t => [...(t ?? []), r.output.trimEnd() + (r.code ? `\n(exit ${r.code})` : '')]) } catch (x) { setTerm(t => [...(t ?? []), String(x)]) }
+        refresh()
+      }} />}
+
+      <footer className="status">
+        <span>● {info?.detached ? 'detached HEAD' : info?.head ?? '—'}</span>
+        {current?.upstream && <span>{current.upstream} · {current.ahead}↑ {current.behind}↓</span>}
+        <span className="spacer" /><span>{path}</span><span>Gitstar 0.1.0</span>
+      </footer>
+
+      {palette && <Palette items={paletteItems} onClose={() => setPalette(false)} />}
+      {rebase && <RebaseDialog base={rebase.base} commits={rebase.commits} onClose={() => setRebase(null)}
+        onRun={todo => { const b = rebase.base; setRebase(null); act('Interactive rebase', () => api.rebaseInteractive(path, b, todo)) }} />}
+    </div>
+  )
+}
+
+function Split({ label, onMain, items }: { label: string; onMain: () => void; items: Parameters<ReturnType<typeof useUi>['menu']>[1] }) {
+  const { menu } = useUi()
+  return (
+    <span className="split">
+      <button className="tb" onClick={onMain}>{label}</button>
+      <button className="tb caret" onClick={e => { e.stopPropagation(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); menu({ clientX: r.left, clientY: r.bottom + 4, preventDefault: () => {} }, items) }}>▾</button>
+    </span>
+  )
+}
+
+function Files({ title, items, isStaged, onAll, onOpen, onMenu }: {
+  title: string; items: FileChange[]; isStaged?: boolean
+  onAll: (files: string[]) => void; onOpen: (f: FileChange) => void; onMenu: (e: React.MouseEvent, f: FileChange) => void
+}) {
+  const mark = (f: FileChange) => (isStaged ? f.staged : f.unstaged) ?? ''
+  const cls = (c: string) => (c === 'A' ? 'a' : c === 'D' ? 'd' : 'mod')
+  return (
+    <div className="card">
+      <h3>{title}{items.length > 0 && <button className="link" onClick={() => onAll(items.map(f => f.path))}>{isStaged ? 'Unstage all' : 'Stage all'}</button>}</h3>
+      {items.length === 0 && <div className="faint">Nothing here</div>}
+      {items.map(f => (
+        <div key={f.path} className="file" onClick={() => onOpen(f)} onContextMenu={e => onMenu(e, f)} title="Click for diff · right-click for more">
+          <span className={'m ' + cls(mark(f))}>{mark(f)}</span><span className="fname">{f.path}</span>
+          <button className="link" onClick={ev => { ev.stopPropagation(); onAll([f.path]) }}>{isStaged ? '−' : '+'}</button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function Terminal({ lines, onRun, onClose }: { lines: string[]; onRun: (line: string) => void; onClose: () => void }) {
+  const [v, setV] = useState('')
+  const end = useRef<HTMLDivElement>(null)
+  useEffect(() => { end.current?.scrollIntoView() }, [lines])
+  return (
+    <div className="terminal">
+      <div className="term-head"><b>Output & terminal</b><span className="faint">runs in the repository folder</span><button className="link" onClick={onClose}>✕</button></div>
+      <div className="term-body">{lines.map((l, i) => <pre key={i} className={l.startsWith('$') || l.startsWith('>') ? 'cmd' : ''}>{l}</pre>)}<div ref={end} /></div>
+      <form onSubmit={e => { e.preventDefault(); if (v.trim()) { onRun(v.trim()); setV('') } }}>
+        <input autoFocus placeholder="git status" value={v} onChange={e => setV(e.target.value)} />
+      </form>
+    </div>
+  )
+}

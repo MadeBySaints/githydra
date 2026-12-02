@@ -1,0 +1,84 @@
+import { useEffect, useMemo, useState } from 'react'
+import { api, type RemoteRepo } from './api'
+import { Modal, useUi } from './ui'
+
+type Tab = 'url' | 'github' | 'forgejo'
+const hostOf = (u: string) => { try { return new URL(u).host.toLowerCase() } catch { return '' } }
+const sep = (p: string) => (p.includes('\\') ? '\\' : '/')
+
+/** Clone by URL, or import from GitHub / any Forgejo-Gitea server using an access token kept in the OS keychain. */
+export function CloneDialog({ onOpen, onClose }: { onOpen: (path: string) => void; onClose: () => void }) {
+  const { toast } = useUi()
+  const [tab, setTab] = useState<Tab>('url')
+  const [url, setUrl] = useState('')
+  const [base, setBase] = useState(localStorage.getItem('gitstar.forgejo') ?? 'https://')
+  const [token, setToken] = useState('')
+  const [hasToken, setHasToken] = useState(false)
+  const [repos, setRepos] = useState<RemoteRepo[] | null>(null)
+  const [filter, setFilter] = useState('')
+  const [busy, setBusy] = useState('')
+
+  const host = tab === 'github' ? 'github.com' : tab === 'forgejo' ? hostOf(base) : ''
+  useEffect(() => { setRepos(null); if (host) api.tokenHas(host).then(setHasToken).catch(() => setHasToken(false)) }, [host])
+
+  const shown = useMemo(() => (repos ?? []).filter(r => r.full_name.toLowerCase().includes(filter.toLowerCase())), [repos, filter])
+
+  const saveToken = async () => {
+    try { await api.tokenSet(host, token); setToken(''); setHasToken(true); toast('Token saved to your system keychain') } catch (x) { toast(String(x), 'err') }
+  }
+  const load = async () => {
+    setBusy('Loading repositories…')
+    try {
+      if (tab === 'forgejo') localStorage.setItem('gitstar.forgejo', base)
+      setRepos(await api.listRepos(tab as 'github' | 'forgejo', base))
+    } catch (x) { toast(String(x), 'err') } finally { setBusy('') }
+  }
+  const clone = async (cloneUrl: string, name: string) => {
+    const parent = await api.pickFolder('Choose where to clone')
+    if (!parent) return
+    const dest = parent.replace(/[\\/]+$/, '') + sep(parent) + name
+    setBusy(`Cloning ${name}…`)
+    try { await api.clone(cloneUrl, dest); onOpen(dest); onClose() } catch (x) { toast(String(x), 'err') } finally { setBusy('') }
+  }
+  const nameFromUrl = (u: string) => u.replace(/\/+$/, '').split(/[/:]/).pop()!.replace(/\.git$/, '') || 'repo'
+
+  return (
+    <Modal title="Clone or import a repository" wide onClose={onClose}>
+      <div className="seg">
+        {(['url', 'github', 'forgejo'] as Tab[]).map(t => <button key={t} className={'tab' + (t === tab ? ' active' : '')} onClick={() => setTab(t)}>{t === 'url' ? 'URL' : t === 'github' ? 'GitHub' : 'Forgejo / Gitea'}</button>)}
+      </div>
+      {busy && <div className="faint">{busy}</div>}
+
+      {tab === 'url' && <>
+        <input autoFocus placeholder="https://example.com/user/repo.git" value={url} onChange={e => setUrl(e.target.value)} />
+        <div className="row"><button className="btn" disabled={!url.trim() || !!busy} style={{ width: 'auto', margin: 0, padding: '7px 18px' }}
+          onClick={() => clone(url.trim(), nameFromUrl(url))}>Choose folder & clone</button></div>
+        <p className="faint">For private repos, add an access token under the GitHub or Forgejo tab first. SSH URLs use your own SSH keys.</p>
+      </>}
+
+      {tab !== 'url' && <>
+        {tab === 'forgejo' && <input placeholder="Server address, e.g. https://git.example.com" value={base} onChange={e => setBase(e.target.value)} />}
+        <div className="row" style={{ justifyContent: 'flex-start' }}>
+          <input style={{ flex: 1 }} type="password" placeholder={hasToken ? `Token saved for ${host} (enter a new one to replace)` : `Personal access token for ${host}`} value={token} onChange={e => setToken(e.target.value)} />
+          <button className="tab" disabled={!token.trim() || !host} onClick={saveToken}>Save token</button>
+          {hasToken && <button className="tab" onClick={() => api.tokenDelete(host).then(() => setHasToken(false))}>Forget</button>}
+        </div>
+        <div className="row" style={{ justifyContent: 'flex-start' }}>
+          <button className="btn" disabled={!hasToken || !!busy} style={{ width: 'auto', margin: 0, padding: '7px 18px' }} onClick={load}>Load my repositories</button>
+          {repos && <input style={{ flex: 1 }} placeholder="Filter…" value={filter} onChange={e => setFilter(e.target.value)} />}
+        </div>
+        {repos && <div className="repo-list">
+          {shown.map(r => (
+            <div key={r.clone_url} className="repo-row">
+              <div style={{ flex: 1, minWidth: 0 }}><b>{r.full_name}</b>{r.private && <span className="badge" style={{ marginLeft: 8 }}>private</span>}
+                <div className="faint ellipsis">{r.description}</div></div>
+              <button className="tab" disabled={!!busy} onClick={() => clone(r.clone_url, r.name)}>Clone</button>
+            </div>
+          ))}
+          {shown.length === 0 && <div className="empty small">No repositories found</div>}
+        </div>}
+        <p className="faint">The token is stored in your operating system's keychain and only sent to {host || 'that server'}.</p>
+      </>}
+    </Modal>
+  )
+}
