@@ -9,14 +9,7 @@ const loadPaths = (): string[] => { try { return JSON.parse(localStorage.getItem
 const tabName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p
 
 function Logo() {
-  return (
-    <svg className="logo" width="22" height="22" viewBox="0 0 1024 1024" aria-hidden="true">
-      <g fill="none" stroke="#f2c35b" strokeWidth="64" strokeLinecap="round">
-        <path d="M512 840V560" /><path d="M512 640C512 520 300 540 300 380" /><path d="M512 640C512 520 724 540 724 380" /><path d="M512 560C512 470 512 400 512 300" />
-      </g>
-      <g fill="#f2c35b"><circle cx="300" cy="340" r="66" /><circle cx="724" cy="340" r="66" /><circle cx="512" cy="256" r="72" /><circle cx="512" cy="860" r="54" /></g>
-    </svg>
-  )
+  return <img className="logo" src="/logo-mark.png" alt="" height={30} />
 }
 
 export default function App() {

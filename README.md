@@ -1,3 +1,5 @@
+<p align="center"><img src="brand/githydra-logo-web.png" alt="Githydra" width="320"></p>
+
 # Githydra
 
 A free, local-first Git client. No accounts, no paywalled features, no telemetry.
