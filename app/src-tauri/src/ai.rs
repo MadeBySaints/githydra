@@ -359,6 +359,36 @@ pub fn ai_compose(path: String, cfg: AiCfg, files: Vec<String>, conventional: bo
     Ok(AiText { text: strip_fences(&out), note: prep_note(&p) })
 }
 
+/// Largest amount of text (both sides plus context) sent for one conflict.
+const CONFLICT_CAP: usize = 24_000;
+
+pub fn conflict_prompt(file: &str, before: &str, ours: &str, theirs: &str, after: &str) -> (String, String) {
+    let sys = format!(
+        "You resolve one git merge conflict. Combine the intent of both sides. \
+Reply with only a JSON object {{\"resolution\":\"replacement text for the conflict block\",\"confidence\":\"high|medium|low\",\"explanation\":\"one or two sentences\"}}. \
+Do not repeat the surrounding context in the resolution. Use low confidence whenever the intent is unclear. {GUARD}"
+    );
+    (sys, format!("<message>\nFile: {file}\n</message>\n<diff>\n<before>\n{before}\n</before>\n<ours>\n{ours}\n</ours>\n<theirs>\n{theirs}\n</theirs>\n<after>\n{after}\n</after>\n</diff>"))
+}
+
+#[tauri::command(async)]
+pub fn ai_conflict(cfg: AiCfg, file: String, before: String, ours: String, theirs: String, after: String) -> Res<AiText> {
+    if is_secret(&file) {
+        return Err("This looks like a secrets file, so it is not sent to the AI provider".into());
+    }
+    if ours.len() + theirs.len() > CONFLICT_CAP {
+        return Err("This conflict is too large for an AI suggestion".into());
+    }
+    // keep the end of the leading context and the start of the trailing context
+    let mut cut = before.len().saturating_sub(3000);
+    while !before.is_char_boundary(cut) {
+        cut += 1;
+    }
+    let (sys, user) = conflict_prompt(&file, &before[cut..], &ours, &theirs, cut_str(&after, 3000));
+    let out = send(&cfg, &sys, &user, 4000)?;
+    Ok(AiText { text: strip_fences(&out), note: String::new() })
+}
+
 // ---------------------------------------------------------------- git helpers
 
 fn safe_ref(r: &str) -> bool {

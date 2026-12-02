@@ -293,7 +293,7 @@ pub fn run() {
             trackers::tracker_transition, trackers::tracker_comment,
             editors::editors_detect, editors::editor_open, editors::editor_test,
             mcp::mcp_exe_path, mcp::mcp_tools,
-            ai::ai_key_set, ai::ai_key_has, ai::ai_key_delete, ai::ai_test, ai::ai_commit_message, ai::ai_explain_commit, ai::ai_pr_text, ai::ai_compose, compose::compose_apply,
+            ai::ai_key_set, ai::ai_key_has, ai::ai_key_delete, ai::ai_test, ai::ai_commit_message, ai::ai_explain_commit, ai::ai_pr_text, ai::ai_compose, ai::ai_conflict, compose::compose_apply,
             provider::token_set, provider::token_has, provider::token_delete, provider::list_repos
         ])
         .run(tauri::generate_context!())
