@@ -3,6 +3,7 @@ import { ago, type CommitRow, type RefLabel } from './api'
 import type { MenuItem } from './ui'
 import { windowRange, type Win } from './vxlogic'
 import { IssueChips } from './TrackerIssues'
+import { Avatar } from './Avatar'
 
 const COLORS = ['#f2c35b', '#5ee0ff', '#c69bff', '#5be38c', '#ff8fa3', '#ffb53a', '#7aa2ff']
 const LANE_W = 14, ROW_H = 40, PAD = 14
@@ -67,10 +68,11 @@ function WipRow({ wip, gw }: { wip: Wip; gw: number }) {
 }
 
 /** Windowed commit list: only rows near the viewport are in the DOM, so huge histories stay smooth. Scrolls inside the nearest `.graph`. */
-export function GraphList({ rows, gw, selected, onSelect, onMenu, onNeedMore, dragRow, dropRef, wip }: {
+export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeedMore, dragRow, dropRef, wip }: {
   rows: CommitRow[]; gw: number; selected: string | null
+  picked?: string[]
   wip?: Wip | null
-  onSelect: (id: string) => void; onMenu: (e: React.MouseEvent, r: CommitRow) => void
+  onSelect: (id: string, e: React.MouseEvent) => void; onMenu: (e: React.MouseEvent, r: CommitRow) => void
   onNeedMore: () => void
   dragRow?: (r: CommitRow) => React.HTMLAttributes<HTMLElement>
   dropRef?: (ref: RefLabel) => React.HTMLAttributes<HTMLElement>
@@ -107,11 +109,11 @@ export function GraphList({ rows, gw, selected, onSelect, onMenu, onNeedMore, dr
     <div ref={box} className="vx-list">
       <div style={{ height: start * ROW_H }} />
       {rows.slice(start, end).map(r => (
-        <div key={r.id} className={'commit-row' + (r.id === selected ? ' selected' : '')} onClick={() => onSelect(r.id)} onContextMenu={e => onMenu(e, r)} {...dragRow?.(r)}>
+        <div key={r.id} className={'commit-row' + ((picked?.length ? picked.includes(r.id) : r.id === selected) ? ' selected' : '')} onMouseDown={e => { if (e.shiftKey) e.preventDefault() }} onClick={e => onSelect(r.id, e)} onContextMenu={e => onMenu(e, r)} {...dragRow?.(r)}>
           <span className="refs">{r.refs.map(x => <span key={x.kind + x.name} className={'badge ' + x.kind + (x.head ? ' head' : '')} {...(x.kind !== 'tag' ? dropRef?.(x) : {})}>{x.name}</span>)}</span>
           {gw > 0 ? <GraphCell row={r} width={gw} /> : <span />}
           <span className="msg" title={r.summary}>{r.summary}<IssueChips text={r.summary} /></span>
-          <span className="author">{r.author}</span><span className="when">{ago(r.time)}</span>
+          <span className="author"><Avatar name={r.author} />{r.author}</span><span className="when">{ago(r.time)}</span>
         </div>
       ))}
       <div style={{ height: Math.max(0, rows.length - end) * ROW_H }} />
@@ -121,20 +123,22 @@ export function GraphList({ rows, gw, selected, onSelect, onMenu, onNeedMore, dr
 
 export type GraphView = {
   hidden: string[]; isHidden: (key: string) => boolean; onlyCurrent: boolean
+  pinned: string | null; togglePin: (key: string) => void
   toggle: (key: string) => void; solo: (key: string, all: string[]) => void; showAll: () => void; setOnlyCurrent: (v: boolean) => void
 }
 
 /** Per-repo branch/remote/tag visibility, persisted in localStorage. Keys look like `branch:main`, `remote:origin/main`, `tag:v1`. */
 export function useGraphView(path: string): GraphView {
   const k = 'githydra.graphview.' + path
-  const read = (): { hidden: string[]; only: boolean } => {
-    try { const j = JSON.parse(localStorage.getItem(k) ?? ''); return { hidden: Array.isArray(j.hidden) ? j.hidden : [], only: !!j.only } } catch { return { hidden: [], only: false } }
+  const read = (): { hidden: string[]; only: boolean; pin: string | null } => {
+    try { const j = JSON.parse(localStorage.getItem(k) ?? ''); return { hidden: Array.isArray(j.hidden) ? j.hidden : [], only: !!j.only, pin: typeof j.pin === 'string' ? j.pin : null } } catch { return { hidden: [], only: false, pin: null } }
   }
   const [st, setSt] = useState(read)
   useEffect(() => { setSt(read()) }, [k]) // eslint-disable-line react-hooks/exhaustive-deps
-  const save = (n: { hidden: string[]; only: boolean }) => { setSt(n); try { localStorage.setItem(k, JSON.stringify(n)) } catch { /* ignore */ } }
+  const save = (n: { hidden: string[]; only: boolean; pin: string | null }) => { setSt(n); try { localStorage.setItem(k, JSON.stringify(n)) } catch { /* ignore */ } }
   return {
-    hidden: st.hidden, onlyCurrent: st.only,
+    hidden: st.hidden, onlyCurrent: st.only, pinned: st.pin,
+    togglePin: key => save({ ...st, pin: st.pin === key ? null : key }),
     isHidden: key => st.hidden.includes(key),
     toggle: key => save({ ...st, hidden: st.hidden.includes(key) ? st.hidden.filter(x => x !== key) : [...st.hidden, key] }),
     solo: (key, all) => save({ ...st, hidden: all.filter(x => x !== key) }),

@@ -3,10 +3,10 @@ import type { CommitRow, TodoItem } from './api'
 import { Modal } from './ui'
 
 /** Interactive rebase editor: reorder, squash, fixup, drop. `commits` is newest-first, ending just above the base. */
-export function RebaseDialog({ base, commits, onRun, onClose }: {
-  base: string; commits: CommitRow[]; onClose: () => void; onRun: (todo: TodoItem[]) => void
+export function RebaseDialog({ base, commits, initial, onRun, onClose }: {
+  base: string; commits: CommitRow[]; initial?: Record<string, TodoItem['action']>; onClose: () => void; onRun: (todo: TodoItem[]) => void
 }) {
-  const [items, setItems] = useState(() => [...commits].reverse().map(c => ({ c, action: 'pick' as TodoItem['action'] })))
+  const [items, setItems] = useState(() => [...commits].reverse().map(c => ({ c, action: initial?.[c.id] ?? ('pick' as TodoItem['action']) })))
   const move = (i: number, d: number) => setItems(p => {
     const j = i + d
     if (j < 0 || j >= p.length) return p

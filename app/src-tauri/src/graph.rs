@@ -8,14 +8,14 @@ use git2::{Oid, Repository, Sort};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Clone, Debug)]
 pub struct RefLabel {
     pub name: String,
     pub kind: &'static str, // branch | remote | tag
     pub head: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 pub struct CommitRow {
     pub id: String,
     pub short: String,
@@ -35,7 +35,7 @@ pub struct CommitRow {
 }
 
 pub fn log(repo: &Repository, limit: usize) -> Result<Vec<CommitRow>, String> {
-    log_page(repo, 0, limit, &HashSet::new(), false)
+    log_page(repo, 0, limit, &HashSet::new(), false, None)
 }
 
 /// Ref key used for visibility filtering: `branch:main`, `remote:origin/main`, `tag:v1`.
@@ -45,7 +45,8 @@ pub fn ref_key(kind: &str, name: &str) -> String {
 
 /// Paged log. Rows `skip..skip+limit` are returned (lane state is still computed from the top so pages line up).
 /// `hidden` holds ref keys to leave out; `only_current` walks from HEAD only.
-pub fn log_page(repo: &Repository, skip: usize, limit: usize, hidden: &HashSet<String>, only_current: bool) -> Result<Vec<CommitRow>, String> {
+/// `pinned` is a ref key whose first-parent line is kept in the leftmost lane.
+pub fn log_page(repo: &Repository, skip: usize, limit: usize, hidden: &HashSet<String>, only_current: bool, pinned: Option<&str>) -> Result<Vec<CommitRow>, String> {
     let e = |x: git2::Error| x.to_string();
     let mut refs: HashMap<Oid, Vec<RefLabel>> = HashMap::new();
     let head_name = repo.head().ok().and_then(|h| h.name().map(String::from));
@@ -103,13 +104,22 @@ pub fn log_page(repo: &Repository, skip: usize, limit: usize, hidden: &HashSet<S
     }
 
     let mut lanes: Vec<Option<Oid>> = vec![];
+    // The pinned tip holds lane 0 from the start. Nothing is drawn there until a line really leads to it.
+    let pin = pinned.filter(|k| !only_current && !hidden.contains(*k)).and_then(|k| {
+        let (kind, name) = k.split_once(':')?;
+        let prefix = match kind { "branch" => "refs/heads/", "remote" => "refs/remotes/", "tag" => "refs/tags/", _ => return None };
+        repo.find_reference(&format!("{prefix}{name}")).ok()?.peel_to_commit().ok().map(|c| c.id())
+    });
+    lanes.extend(pin.map(Some));
+    let mut reserved = pin.is_some();
     let mut rows = Vec::new();
     for (idx, oid) in walk.take(skip.saturating_add(limit)).enumerate() {
         let oid = oid.map_err(e)?;
         let c = repo.find_commit(oid).map_err(e)?;
 
         let waiting: Vec<usize> = lanes.iter().enumerate().filter(|(_, l)| **l == Some(oid)).map(|(i, _)| i).collect();
-        let from_above = !waiting.is_empty();
+        let at_pin = reserved && pin == Some(oid);
+        let from_above = !waiting.is_empty() && !at_pin;
         let lane = match waiting.first() {
             Some(&i) => i,
             None => free_lane(&mut lanes),
@@ -118,9 +128,12 @@ pub fn log_page(repo: &Repository, skip: usize, limit: usize, hidden: &HashSet<S
         let pass: Vec<usize> = lanes
             .iter()
             .enumerate()
-            .filter(|(i, l)| l.is_some() && *i != lane && !merge_in.contains(i))
+            .filter(|(i, l)| l.is_some() && *i != lane && !merge_in.contains(i) && !(reserved && *i == 0))
             .map(|(i, _)| i)
             .collect();
+        if at_pin {
+            reserved = false;
+        }
         for &i in &waiting {
             lanes[i] = None;
         }
@@ -131,6 +144,9 @@ pub fn log_page(repo: &Repository, skip: usize, limit: usize, hidden: &HashSet<S
                 lanes[lane] = Some(p);
                 to_parents.push(lane);
             } else if let Some(i) = lanes.iter().position(|l| *l == Some(p)) {
+                if i == 0 {
+                    reserved = false; // a merge now draws a line into the pinned lane
+                }
                 to_parents.push(i);
             } else {
                 let i = free_lane(&mut lanes);
@@ -207,13 +223,20 @@ mod tests {
         assert_ne!(by("b").lane, by("feature").lane, "parallel branches use different lanes");
         assert_eq!(by("a").merge_in.len() + usize::from(by("a").from_above), 2, "both lanes converge at a");
         assert!(by("merge").refs.iter().any(|r| r.name == "main" && r.head));
-        let page = log_page(&repo, 1, 2, &HashSet::new(), false).unwrap();
+        // pinning the side branch moves it to lane 0 without drawing lines above its tip
+        let pinned = log_page(&repo, 0, 100, &HashSet::new(), false, Some("branch:feature")).unwrap();
+        let at = |s: &str| pinned.iter().find(|r| r.summary == s).unwrap();
+        assert_eq!(at("feature").lane, 0);
+        assert_ne!(at("merge").lane, 0);
+        assert!(!at("merge").pass.contains(&0));
+        let page = log_page(&repo, 1, 2, &HashSet::new(), false, None).unwrap();
         assert_eq!(page.len(), 2);
         assert_eq!(page[0].id, rows[1].id);
         assert_eq!(page[1].lane, rows[2].lane);
         let mut hid = HashSet::new();
         hid.insert(ref_key("branch", "feature"));
-        let r2 = log_page(&repo, 0, 100, &hid, false).unwrap();
+        let r2 = log_page(&repo, 0, 100, &hid, false, Some("branch:feature")).unwrap();
+        assert_eq!(r2.iter().find(|r| r.summary == "merge").unwrap().lane, 0, "a hidden pin is ignored");
         assert!(r2.iter().all(|r| r.refs.iter().all(|x| x.name != "feature")));
         let _ = std::fs::remove_dir_all(&dir);
     }

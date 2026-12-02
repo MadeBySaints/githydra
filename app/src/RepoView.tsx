@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ago, api, type BlameLine, type CommitDetail, type CommitRow, type FileChange, type HistoryEntry, type RepoInfo, type Submodule, type Worktree } from './api'
+import { ago, api, type BlameLine, type CommitDetail, type CommitRow, type FileChange, type HistoryEntry, type RepoInfo, type Submodule, type TodoItem, type Worktree } from './api'
 import { ConflictView } from './Conflict'
 import { DiffView, type DiffMode } from './Diff'
 import { dragProps, dropMenuItems, dropProps, GraphList, graphWidth, PAGE_SIZE, useGraphView, VisToggle, wipPlace, type DragPayload, type DropTarget } from './Graph'
@@ -8,6 +8,10 @@ import { rm, splitRemoteRef, type Remote } from './api_remotes'
 import { RemotesDialog } from './Remotes'
 import { useLive } from './useLive'
 import { SearchBox, type Found } from './Search'
+import { CompareView, type CompareSide } from './Compare'
+import { hist } from './api_history'
+import { nextPick, squashPlan } from './selection'
+import { Avatar } from './Avatar'
 import { MergePreview } from './MergePreview'
 import { Palette, type PaletteItem } from './Palette'
 import { RebaseDialog } from './Rebase'
@@ -28,6 +32,7 @@ type Center =
   | { kind: 'conflict'; file: string; source: string }
   | { kind: 'blame'; file: string; lines: BlameLine[] }
   | { kind: 'history'; file: string; entries: HistoryEntry[] }
+  | { kind: 'compare'; a: CompareSide; b: CompareSide }
 
 export function RepoView({ path }: { path: string }) {
   const { ask, confirm, menu, toast } = useUi()
@@ -44,6 +49,7 @@ export function RepoView({ path }: { path: string }) {
   const [tab, setTab] = useState<'changes' | 'commit'>('changes')
   const [query, setQuery] = useState('')
   const [found, setFound] = useState<Found | null>(null)
+  const [marked, setMarked] = useState<CompareSide | null>(null)
   const [searchAll, setSearchAll] = useState(false)
   const [msg, setMsg] = useState('')
   const [amendOn, setAmendOn] = useState(false)
@@ -52,7 +58,8 @@ export function RepoView({ path }: { path: string }) {
   const [palette, setPalette] = useState(false)
   const [hosting, setHosting] = useState(false)
   const [trackerIssues, setTrackerIssues] = useState(false)
-  const [rebase, setRebase] = useState<{ base: string; commits: CommitRow[] } | null>(null)
+  const [rebase, setRebase] = useState<{ base: string; commits: CommitRow[]; initial?: Record<string, TodoItem['action']> } | null>(null)
+  const [picked, setPicked] = useState<string[]>([])
   const [tools, setTools] = useState<ToolTab | null>(null)
   const redo = useRef<string[]>([])
   const gv = useGraphView(path)
@@ -66,11 +73,11 @@ export function RepoView({ path }: { path: string }) {
   const refresh = useCallback(async () => {
     try {
       const want = Math.max(PAGE_SIZE, rowsLen.current)
-      const [i, r, f, s, w] = await Promise.all([api.openRepo(path), vx.logPage(path, 0, want, gv.hidden, gv.onlyCurrent), api.status(path), api.submodules(path).catch(() => []), api.worktrees(path).catch(() => [])])
+      const [i, r, f, s, w] = await Promise.all([api.openRepo(path), vx.logPage(path, 0, want, gv.hidden, gv.onlyCurrent, gv.pinned), api.status(path), api.submodules(path).catch(() => []), api.worktrees(path).catch(() => [])])
       setInfo(i); setRows(r); setHasMore(r.length >= want); setFiles(f); setSubs(s); setTrees(w)
       setRemoteList(await rm.list(path).catch(() => []))
     } catch (x) { toast(String(x), 'err') }
-  }, [path, toast, gv.hidden, gv.onlyCurrent])
+  }, [path, toast, gv.hidden, gv.onlyCurrent, gv.pinned])
   useEffect(() => { refresh() }, [refresh])
   useEffect(() => {
     const t = setInterval(() => api.status(path).then(setFiles).catch(() => {}), 3000)
@@ -104,10 +111,10 @@ export function RepoView({ path }: { path: string }) {
     if (loading.current || !hasMore) return
     loading.current = true
     try {
-      const r = await vx.logPage(path, rowsLen.current, PAGE_SIZE, gv.hidden, gv.onlyCurrent)
+      const r = await vx.logPage(path, rowsLen.current, PAGE_SIZE, gv.hidden, gv.onlyCurrent, gv.pinned)
       setRows(old => (old.length === rowsLen.current ? [...old, ...r] : old)); setHasMore(r.length >= PAGE_SIZE)
     } catch (x) { toast(String(x), 'err') } finally { loading.current = false }
-  }, [path, hasMore, gv.hidden, gv.onlyCurrent, toast])
+  }, [path, hasMore, gv.hidden, gv.onlyCurrent, gv.pinned, toast])
 
   // ---- drag and drop / previewed merge ----
   const onDrop = (p: DragPayload, t: DropTarget, e: React.DragEvent) => {
@@ -184,15 +191,34 @@ export function RepoView({ path }: { path: string }) {
     act(`Create tag ${name}`, () => api.tagCreate(path, name, sha, m ?? undefined))
   }
   const interactive = async (sha: string) => {
-    const idx = rows.findIndex(r => r.id === sha)
-    const head = rows.findIndex(r => r.refs.some(x => x.head))
-    if (idx < 0 || head < 0 || idx <= head) { toast('Pick a commit below your current branch tip', 'err'); return }
-    const commits = rows.slice(head, idx)
-    if (commits.some(c => c.to_parents.length > 1)) { toast('Interactive rebase over merge commits is not supported', 'err'); return }
-    setRebase({ base: sha, commits })
+    try { setRebase({ base: sha, commits: await hist.rebaseRange(path, sha) }) } catch (x) { toast(String(x), 'err') }
   }
+  const squash = async (shas: string[]) => {
+    const base = `${shas[shas.length - 1]}^`
+    try {
+      const commits = await hist.rebaseRange(path, base)
+      const initial = squashPlan(commits.map(c => c.id), shas)
+      if (!initial) { toast('Select commits that sit directly next to each other on the current branch', 'err'); return }
+      setRebase({ base, commits, initial })
+    } catch (x) { toast(String(x), 'err') }
+  }
+  /** `shas` is in graph order: newest first. */
+  const manyMenu = (e: React.MouseEvent, shas: string[]) => menu(e, [
+    { label: `Cherry-pick ${shas.length} commits`, run: async () => { if (await confirm(`Cherry-pick ${shas.length} commits onto ${info?.head ?? 'HEAD'}, oldest first?`, 'Cherry-pick')) act(`Cherry-pick ${shas.length} commits`, () => hist.applyCommits(path, [...shas].reverse(), false)) } },
+    { label: `Revert ${shas.length} commits`, run: async () => { if (await confirm(`Create revert commits for ${shas.length} commits, newest first?`, 'Revert')) act(`Revert ${shas.length} commits`, () => hist.applyCommits(path, shas, true)) } },
+    { label: `Squash ${shas.length} commits…`, run: () => squash(shas) },
+    ...(shas.length === 2 ? [{ label: 'Compare these two', run: () => compareWith({ rev: shas[1], label: shas[1].slice(0, 7) }, { rev: shas[0], label: shas[0].slice(0, 7) }) }] : []),
+    'sep',
+    { label: 'Copy SHAs', run: () => { navigator.clipboard.writeText(shas.join('\n')); toast(`Copied ${shas.length} SHAs`) } },
+  ])
 
-  const commitMenu = (e: React.MouseEvent, r: CommitRow) => menu(e, [
+  const compareWith = (a: CompareSide, b: CompareSide) => setCenter({ kind: 'compare', a, b })
+  const compareItems = (side: CompareSide): MenuItem[] => [
+    ...(info?.head === side.rev ? [] : [{ label: `Compare with ${info?.head ?? 'HEAD'}`, run: () => compareWith({ rev: info?.head && !info.detached ? info.head : 'HEAD', label: info?.head ?? 'HEAD' }, side) }]),
+    ...(marked && marked.rev !== side.rev ? [{ label: `Compare with ${marked.label}`, run: () => compareWith(marked, side) }] : []),
+    { label: 'Select for compare', run: () => { setMarked(side); toast(`Selected ${side.label}. Right-click another commit or branch to compare.`) } },
+  ]
+  const commitMenu = (e: React.MouseEvent, r: CommitRow) => picked.length > 1 && picked.includes(r.id) ? manyMenu(e, shown.filter(x => picked.includes(x.id)).map(x => x.id)) : menu(e, [
     { label: 'Checkout (detached)', run: () => act(`Checkout ${r.short}`, () => api.checkout(path, r.id)) },
     { label: 'Create branch here…', run: () => newBranch(r.id) },
     { label: 'Create tag here…', run: () => tagHere(r.id) },
@@ -205,6 +231,8 @@ export function RepoView({ path }: { path: string }) {
     { label: 'Reset here (mixed)', run: () => act(`Reset mixed ${r.short}`, () => api.reset(path, r.id, 'mixed')) },
     { label: 'Reset here (hard)…', danger: true, run: async () => { if (await confirm(`Hard reset to ${r.short}? Uncommitted work is lost.`, 'Hard reset')) act(`Reset hard ${r.short}`, () => api.reset(path, r.id, 'hard')) } },
     'sep',
+    ...compareItems({ rev: r.id, label: r.short }),
+    'sep',
     { label: 'Copy SHA', run: () => { navigator.clipboard.writeText(r.id); toast('Copied ' + r.short) } },
   ])
   const branchMenu = (e: React.MouseEvent, name: string, isCurrent: boolean, remote = false) => menu(e, [
@@ -215,7 +243,9 @@ export function RepoView({ path }: { path: string }) {
       { label: `Rebase ${info?.head ?? 'current'} onto this`, run: () => act(`Rebase onto ${name}`, () => api.rebase(path, name)) },
     ]),
     { label: 'Create branch from here…', run: () => newBranch(name) },
+    ...compareItems({ rev: name, label: name }),
     { label: 'Show only this in graph', run: () => gv.solo(visKey(remote ? 'remote' : 'branch', name), allKeys) },
+    { label: gv.pinned === visKey(remote ? 'remote' : 'branch', name) ? 'Unpin from the left lane' : 'Pin to the left lane', run: () => gv.togglePin(visKey(remote ? 'remote' : 'branch', name)) },
     ...(remote ? remoteBranchItems(name) : upstreamItems(name)),
     ...(remote ? [] : ['sep' as const,
       { label: 'Rename…', run: async () => { const n = await ask('Rename branch', { initial: name }); if (n) act(`Rename ${name}`, () => api.renameBranch(path, name, n)) } },
@@ -249,6 +279,10 @@ export function RepoView({ path }: { path: string }) {
     ...remoteList.map(r => ({ label: `Fetch ${r.name}`, run: () => act(`Fetch ${r.name}`, () => api.fetch(path, r.name), true) })),
   ]
   const pushToItems: MenuItem[] = remoteList.length > 1 ? remoteList.map(r => ({ label: `Push current branch to ${r.name}`, run: () => act(`Push to ${r.name}`, () => rm.pushTo(path, r.name), true) })) : []
+  const restore = async (sha: string, file: string, before: boolean) => {
+    const when = before ? `before ${sha.slice(0, 7)}` : `at ${sha.slice(0, 7)}`
+    if (await confirm(`Restore ${file} to how it was ${when}? Uncommitted changes to this file are overwritten.`, 'Restore')) act(`Restore ${file}`, () => hist.restoreFile(path, sha, file, before))
+  }
   const openEditor = (file?: string) => openInDefaultEditor(path, file).then(id => toast(`Opened in ${id}`)).catch(x => toast(String(x), 'err'))
   const fileMenu = (e: React.MouseEvent, f: FileChange, isStaged: boolean) => menu(e, [
     { label: isStaged ? 'Unstage' : 'Stage', run: () => act(isStaged ? 'Unstage' : 'Stage', () => (isStaged ? api.unstage : api.stage)(path, [f.path]), true) },
@@ -350,7 +384,7 @@ export function RepoView({ path }: { path: string }) {
           <div className="section"><h3>Local</h3>
             {info?.local.map(b => (
               <div key={b.name} className={'item' + (b.current ? ' current' : '')} {...dragProps({ type: 'branch', name: b.name, remote: false })} {...dropProps({ name: b.name, remote: false }, onDrop)} onDoubleClick={() => !b.current && act(`Checkout ${b.name}`, () => api.checkout(path, b.name))} onContextMenu={e => branchMenu(e, b.name, b.current)}>
-                <span className="dot" /><span className="ellipsis">{b.name}</span>{eye('branch', b.name)}
+                <span className="dot" /><span className="ellipsis">{b.name}</span>{gv.pinned === visKey('branch', b.name) && <span title="Pinned to the left lane">📌</span>}{eye('branch', b.name)}
                 {(b.ahead > 0 || b.behind > 0) && <span className="count">{b.ahead}↑ {b.behind}↓</span>}
               </div>
             ))}
@@ -392,11 +426,17 @@ export function RepoView({ path }: { path: string }) {
           {center.kind === 'blame' && <div className="diff"><div className="diff-head"><b>Blame · {center.file}</b><button className="tab" style={{ marginLeft: 'auto' }} onClick={() => setCenter({ kind: 'graph' })}>Close ×</button></div>
             {center.lines.map((l, i) => <div key={i} className="blame-row" onClick={() => selectCommit(l.sha)}><code>{l.sha.slice(0, 7)}</code><span className="author">{l.author}</span><span className="when">{ago(l.time)}</span><pre>{l.text || ' '}</pre></div>)}</div>}
           {center.kind === 'history' && <div className="diff"><div className="diff-head"><b>History · {center.file}</b><button className="tab" style={{ marginLeft: 'auto' }} onClick={() => setCenter({ kind: 'graph' })}>Close ×</button></div>
-            {center.entries.map(h => <div key={h.sha} className="commit-row hist" onClick={() => { selectCommit(h.sha); openCommitDiff(h.sha, center.file) }}><code>{h.sha.slice(0, 7)}</code><span className="msg">{h.summary}</span><span className="author">{h.author}</span><span className="when">{ago(h.time)}</span></div>)}</div>}
+            {center.entries.map(h => <div key={h.sha} className="commit-row hist" title="Click for the diff · right-click to restore" onContextMenu={e => menu(e, [{ label: 'Restore this version…', danger: true, run: () => restore(h.sha, center.file, false) }])} onClick={() => { selectCommit(h.sha); openCommitDiff(h.sha, center.file) }}><code>{h.sha.slice(0, 7)}</code><span className="msg">{h.summary}</span><span className="author">{h.author}</span><span className="when">{ago(h.time)}</span></div>)}</div>}
+          {center.kind === 'compare' && <CompareView key={center.a.rev + center.b.rev} path={path} a={center.a} b={center.b} onSelect={selectCommit} onClose={() => setCenter({ kind: 'graph' })} />}
           {center.kind === 'graph' && <>
             {found && <div className="found-bar">{found.label}<button className="link" onClick={() => { setFound(null); setQuery('') }}>Clear</button></div>}
             <div className="graph-head"><span>Branch / Tag</span><span style={{ width: gw }}>{gw > 0 && 'Graph'}</span><span>Message</span><span>Author</span><span>When</span></div>
-            <GraphList rows={shown} gw={gw} selected={selected} onSelect={selectCommit} onMenu={commitMenu} onNeedMore={loadMore}
+            <GraphList rows={shown} gw={gw} selected={selected} picked={picked} onMenu={commitMenu} onNeedMore={loadMore}
+              onSelect={(id, e) => {
+                const next = nextPick(shown.map(r => r.id), picked, selected, id, e.ctrlKey || e.metaKey, e.shiftKey)
+                setPicked(next)
+                if (!e.shiftKey && !e.ctrlKey && !e.metaKey) selectCommit(id)
+              }}
               wip={!q && !found && files.length ? { total: files.length, staged: staged.length, conflicts: conflicts.length, ...wipPlace(rows), onClick: () => setTab('changes') } : null}
               dragRow={r => dragProps({ type: 'commit', id: r.id, short: r.short })}
               dropRef={x => dropProps({ name: x.name, remote: x.kind === 'remote' }, onDrop)} />
@@ -414,14 +454,14 @@ export function RepoView({ path }: { path: string }) {
               <h3 style={{ fontSize: 14 }}>{detail.message.split('\n')[0]}</h3>
               <IssueChips text={detail.message} path={path} onChanged={refresh} />
               {detail.message.split('\n').slice(1).join('\n').trim() && <pre className="body">{detail.message.split('\n').slice(1).join('\n').trim()}</pre>}
-              <div className="faint">{detail.author} · {ago(detail.time)} · <code>{detail.id.slice(0, 10)}</code> <CiBadge path={path} sha={detail.id} /></div>
+              <div className="faint" title={detail.email}><Avatar name={detail.author} />{detail.author} · {ago(detail.time)} · <code>{detail.id.slice(0, 10)}</code> <CiBadge path={path} sha={detail.id} /></div>
               <SignatureBadge path={path} sha={detail.id} />
               <CommitNote path={path} sha={detail.id} />
               <AiExplain path={path} sha={detail.id} />
               {detail.parents.length > 0 && <div className="faint">Parents: {detail.parents.map(p => <code key={p} className="plink" onClick={() => selectCommit(p)}>{p.slice(0, 7)} </code>)}</div>}
               <h3 style={{ marginTop: 10 }}>{detail.files.length} file{detail.files.length === 1 ? '' : 's'}</h3>
               {detail.files.map(f => (
-                <div key={f.path} className="file" onClick={() => openCommitDiff(detail.id, f.path)} onContextMenu={e => menu(e, [{ label: 'Blame', run: () => openBlame(f.path) }, { label: 'File history', run: () => openHistory(f.path) }])}>
+                <div key={f.path} className="file" onClick={() => openCommitDiff(detail.id, f.path)} onContextMenu={e => menu(e, [{ label: 'Blame', run: () => openBlame(f.path) }, { label: 'File history', run: () => openHistory(f.path) }, 'sep', { label: 'Restore this version…', danger: true, run: () => restore(detail.id, f.path, false) }, { label: 'Restore the version before this commit…', danger: true, run: () => restore(detail.id, f.path, true) }])}>
                   <span className={'m ' + (f.status === 'A' ? 'a' : f.status === 'D' ? 'd' : 'mod')}>{f.status}</span>
                   <span className="fname">{f.path}</span><span className="stat"><i className="p">+{f.additions}</i> <i className="n">−{f.deletions}</i></span>
                 </div>
@@ -464,7 +504,7 @@ export function RepoView({ path }: { path: string }) {
       {hosting && <HostingModal path={path} branch={info?.head ?? null} onClose={() => setHosting(false)} />}
       {tools && <ToolsDialog path={path} initial={tools} onClose={() => setTools(null)} onChanged={refresh} />}
       {palette && <Palette items={paletteItems} onClose={() => setPalette(false)} />}
-      {rebase && <RebaseDialog base={rebase.base} commits={rebase.commits} onClose={() => setRebase(null)}
+      {rebase && <RebaseDialog base={rebase.base} commits={rebase.commits} initial={rebase.initial} onClose={() => setRebase(null)}
         onRun={todo => { const b = rebase.base; setRebase(null); act('Interactive rebase', () => api.rebaseInteractive(path, b, todo)) }} />}
     </div>
   )

@@ -14,8 +14,8 @@ export type Blob = { mime: string; base64: string; size: number }
 const c = <T,>(cmd: string, args: Record<string, unknown> = {}) => invoke<T>(cmd, args)
 
 export const vx = {
-  logPage: (path: string, skip: number, limit: number, hidden: string[], onlyCurrent: boolean) =>
-    c<CommitRow[]>('commit_log_page', { path, skip, limit, hidden, onlyCurrent }),
+  logPage: (path: string, skip: number, limit: number, hidden: string[], onlyCurrent: boolean, pinned?: string | null) =>
+    c<CommitRow[]>('commit_log_page', { path, skip, limit, hidden, onlyCurrent, pinned }),
   mergePreview: (path: string, ours: string, theirs: string) => c<MergePreviewData>('merge_preview', { path, ours, theirs }),
   pushBranch: (path: string, branch: string, remoteRef: string) => c<string>('push_branch', { path, branch, remoteRef }),
   /** rev: 'WORKDIR' | 'INDEX' | any commit-ish. Resolves to null when the file does not exist there. */
