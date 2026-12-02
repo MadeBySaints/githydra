@@ -151,7 +151,7 @@ mod tests {
 
     #[test]
     fn linear_then_branch_and_merge() {
-        let dir = std::env::temp_dir().join(format!("gitstar-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("githydra-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let repo = Repository::init(&dir).unwrap();
         let a = commit(&repo, "a", &[], Some("refs/heads/main"));

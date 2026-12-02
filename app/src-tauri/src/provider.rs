@@ -6,7 +6,7 @@ use base64::Engine;
 use serde::Serialize;
 use std::time::Duration;
 
-const SERVICE: &str = "gitstar";
+const SERVICE: &str = "githydra";
 
 fn entry(host: &str) -> Res<keyring::Entry> {
     keyring::Entry::new(SERVICE, host).map_err(|x| x.to_string())
@@ -73,7 +73,7 @@ pub fn list_repos(kind: String, base: String) -> Res<Vec<RemoteRepo>> {
             .get(&url)
             .header("Authorization", format!("{hdr} {tok}"))
             .header("Accept", "application/json")
-            .header("User-Agent", "Gitstar")
+            .header("User-Agent", "Githydra")
             .call()
             .map_err(|x| format!("{host}: {x}"))?;
         let v: serde_json::Value = resp.body_mut().read_json().map_err(|x| x.to_string())?;

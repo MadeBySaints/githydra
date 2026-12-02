@@ -11,7 +11,7 @@ export function CloneDialog({ onOpen, onClose }: { onOpen: (path: string) => voi
   const { toast } = useUi()
   const [tab, setTab] = useState<Tab>('url')
   const [url, setUrl] = useState('')
-  const [base, setBase] = useState(localStorage.getItem('gitstar.forgejo') ?? 'https://')
+  const [base, setBase] = useState(localStorage.getItem('githydra.forgejo') ?? 'https://')
   const [token, setToken] = useState('')
   const [hasToken, setHasToken] = useState(false)
   const [repos, setRepos] = useState<RemoteRepo[] | null>(null)
@@ -29,7 +29,7 @@ export function CloneDialog({ onOpen, onClose }: { onOpen: (path: string) => voi
   const load = async () => {
     setBusy('Loading repositories…')
     try {
-      if (tab === 'forgejo') localStorage.setItem('gitstar.forgejo', base)
+      if (tab === 'forgejo') localStorage.setItem('githydra.forgejo', base)
       setRepos(await api.listRepos(tab as 'github' | 'forgejo', base))
     } catch (x) { toast(String(x), 'err') } finally { setBusy('') }
   }

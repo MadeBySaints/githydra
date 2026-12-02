@@ -4,9 +4,20 @@ import { CloneDialog } from './CloneDialog'
 import { RepoView } from './RepoView'
 import { UiProvider, useUi } from './ui'
 
-const LS_KEY = 'gitstar.repos'
+const LS_KEY = 'githydra.repos'
 const loadPaths = (): string[] => { try { return JSON.parse(localStorage.getItem(LS_KEY) || '[]') } catch { return [] } }
 const tabName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p
+
+function Logo() {
+  return (
+    <svg className="logo" width="22" height="22" viewBox="0 0 1024 1024" aria-hidden="true">
+      <g fill="none" stroke="#f2c35b" strokeWidth="64" strokeLinecap="round">
+        <path d="M512 840V560" /><path d="M512 640C512 520 300 540 300 380" /><path d="M512 640C512 520 724 540 724 380" /><path d="M512 560C512 470 512 400 512 300" />
+      </g>
+      <g fill="#f2c35b"><circle cx="300" cy="340" r="66" /><circle cx="724" cy="340" r="66" /><circle cx="512" cy="256" r="72" /><circle cx="512" cy="860" r="54" /></g>
+    </svg>
+  )
+}
 
 export default function App() {
   return <UiProvider><Shell /></UiProvider>
@@ -36,12 +47,12 @@ function Shell() {
     if (active === p) setActive(next[0] ?? null)
   }
 
-  if (!inTauri()) return <div className="empty"><h2>Gitstar</h2><p>Open this in the Gitstar desktop app (<code>pnpm tauri dev</code>).</p></div>
+  if (!inTauri()) return <div className="empty"><h2>Githydra</h2><p>Open this in the Githydra desktop app (<code>pnpm tauri dev</code>).</p></div>
 
   return (
     <div className="app">
       <header className="topbar">
-        <div className="brand"><span className="star">★</span> Gitstar</div>
+        <div className="brand"><Logo /> Githydra</div>
         {paths.map(p => (
           <button key={p} className={'tab' + (p === active ? ' active' : '')} onClick={() => setActive(p)} title={p}>
             {tabName(p)}<span className="x" onClick={ev => { ev.stopPropagation(); close(p) }}>×</span>

@@ -86,7 +86,7 @@ pub fn rebase_interactive(path: String, base: String, todo: Vec<TodoItem>) -> Re
         }
         text.push_str(&format!("{} {}\n", t.action, t.sha));
     }
-    let file = std::env::temp_dir().join(format!("gitstar-todo-{}.txt", std::process::id()));
+    let file = std::env::temp_dir().join(format!("githydra-todo-{}.txt", std::process::id()));
     std::fs::write(&file, text).map_err(|x| x.to_string())?;
     let editor = format!("cp '{}'", file.to_string_lossy().replace('\\', "/"));
     let r = run(&path, vec![s("rebase"), s("-i"), base], None, vec![(s("GIT_SEQUENCE_EDITOR"), editor)]);
@@ -543,7 +543,7 @@ mod tests {
     use super::*;
 
     fn init(name: &str) -> (String, std::path::PathBuf) {
-        let dir = std::env::temp_dir().join(format!("gitstar-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("githydra-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.to_string_lossy().to_string();
@@ -653,7 +653,7 @@ mod tests {
     fn clone_and_push_between_local_repos() {
         let (src, sdir) = init("src");
         commit_file(&src, &sdir, "r.txt", "1\n", "one");
-        let dest = std::env::temp_dir().join(format!("gitstar-clone-{}", std::process::id()));
+        let dest = std::env::temp_dir().join(format!("githydra-clone-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dest);
         // local-path clone is refused by the URL check; use a file:// URL via git directly for the push path
         assert!(clone_repo(src.clone(), dest.to_string_lossy().to_string()).is_err());

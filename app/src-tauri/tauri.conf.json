@@ -1,8 +1,8 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Gitstar",
+  "productName": "Githydra",
   "version": "0.1.0",
-  "identifier": "com.gitstar.app",
+  "identifier": "com.githydra.app",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:5173",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Gitstar",
+        "title": "Githydra",
         "width": 1440,
         "height": 900,
         "resizable": true,

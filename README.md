@@ -1,4 +1,4 @@
-# Gitstar
+# Githydra
 
 A free, local-first Git client. No accounts, no paywalled features, no telemetry.
 

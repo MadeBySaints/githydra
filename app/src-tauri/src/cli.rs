@@ -26,7 +26,7 @@ pub fn run(path: &str, args: Vec<String>, stdin: Option<String>, env: Vec<(Strin
     no_window(&mut cmd);
     let mut child = cmd.spawn().map_err(|x| {
         if x.kind() == std::io::ErrorKind::NotFound {
-            "Git is not installed or not on PATH. Install it from https://git-scm.com and restart Gitstar.".to_string()
+            "Git is not installed or not on PATH. Install it from https://git-scm.com and restart Githydra.".to_string()
         } else {
             x.to_string()
         }

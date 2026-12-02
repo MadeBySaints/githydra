@@ -1,8 +1,8 @@
 [package]
-name = "gitstar"
+name = "githydra"
 version = "0.1.0"
-description = "Gitstar: a free, local-first Git client"
-authors = ["Gitstar"]
+description = "Githydra: a free, local-first Git client"
+authors = ["Githydra"]
 license = ""
 repository = ""
 edition = "2024"

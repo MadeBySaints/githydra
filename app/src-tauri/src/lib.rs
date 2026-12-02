@@ -1,4 +1,4 @@
-//! Gitstar backend. Local repo work uses libgit2 (`git2`, no network features);
+//! Githydra backend. Local repo work uses libgit2 (`git2`, no network features);
 //! clone/fetch/push will shell out to the system `git` so credentials, SSH keys and proxies just work.
 
 mod cli;
@@ -246,7 +246,7 @@ pub fn run() {
             provider::token_set, provider::token_has, provider::token_delete, provider::list_repos
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Gitstar");
+        .expect("error while running Githydra");
 }
 
 #[cfg(test)]
@@ -255,7 +255,7 @@ mod tests {
 
     #[test]
     fn stage_commit_diff_roundtrip() {
-        let dir = std::env::temp_dir().join(format!("gitstar-rt-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("githydra-rt-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let repo = Repository::init(&dir).unwrap();

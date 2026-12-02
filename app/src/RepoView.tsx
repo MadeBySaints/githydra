@@ -336,7 +336,7 @@ export function RepoView({ path }: { path: string }) {
       <footer className="status">
         <span>● {info?.detached ? 'detached HEAD' : info?.head ?? '—'}</span>
         {current?.upstream && <span>{current.upstream} · {current.ahead}↑ {current.behind}↓</span>}
-        <span className="spacer" /><span>{path}</span><span>Gitstar 0.1.0</span>
+        <span className="spacer" /><span>{path}</span><span>Githydra 0.1.0</span>
       </footer>
 
       {palette && <Palette items={paletteItems} onClose={() => setPalette(false)} />}
