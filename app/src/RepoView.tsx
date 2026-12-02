@@ -11,8 +11,10 @@ import { SearchBox, type Found } from './Search'
 import { CompareView, type CompareSide } from './Compare'
 import { hist } from './api_history'
 import { nextPick, squashPlan } from './selection'
-import { Avatar } from './Avatar'
 import { Sidebar, type RefKind } from './Sidebar'
+import { ChangesPanel } from './ChangesPanel'
+import { CommitPanel } from './CommitPanel'
+import { laneColor } from './graphshape'
 import { SetupDialog, SETUP_TABS, type SetupTab } from './SetupDialog'
 import { TerminalPanel, useTerminals } from './Terminal'
 import { AgentsDialog } from './Agents'
@@ -461,41 +463,18 @@ export function RepoView({ path }: { path: string }) {
             <button className={'tab' + (tab === 'commit' ? ' active' : '')} onClick={() => setTab('commit')} disabled={!detail}>Commit</button>
           </div>
           {tab === 'commit' && detail && (
-            <div className="card">
-              <h3 style={{ fontSize: 14 }}>{detail.message.split('\n')[0]}</h3>
-              <IssueChips text={detail.message} path={path} onChanged={refresh} />
-              {detail.message.split('\n').slice(1).join('\n').trim() && <pre className="body">{detail.message.split('\n').slice(1).join('\n').trim()}</pre>}
-              <div className="faint" title={detail.email}><Avatar name={detail.author} />{detail.author} · {ago(detail.time)} · <code>{detail.id.slice(0, 10)}</code> <CiBadge path={path} sha={detail.id} /></div>
-              <SignatureBadge path={path} sha={detail.id} />
-              <CommitNote path={path} sha={detail.id} />
-              <AiExplain path={path} sha={detail.id} />
-              {detail.parents.length > 0 && <div className="faint">Parents: {detail.parents.map(p => <code key={p} className="plink" onClick={() => selectCommit(p)}>{p.slice(0, 7)} </code>)}</div>}
-              <h3 style={{ marginTop: 10 }}>{detail.files.length} file{detail.files.length === 1 ? '' : 's'}</h3>
-              {detail.files.map(f => (
-                <div key={f.path} className="file" onClick={() => openCommitDiff(detail.id, f.path)} onContextMenu={e => menu(e, [{ label: 'Blame', run: () => openBlame(f.path) }, { label: 'File history', run: () => openHistory(f.path) }, 'sep', { label: 'Restore this version…', danger: true, run: () => restore(detail.id, f.path, false) }, { label: 'Restore the version before this commit…', danger: true, run: () => restore(detail.id, f.path, true) }])}>
-                  <span className={'m ' + (f.status === 'A' ? 'a' : f.status === 'D' ? 'd' : 'mod')}>{f.status}</span>
-                  <span className="fname">{f.path}</span><span className="stat"><i className="p">+{f.additions}</i> <i className="n">−{f.deletions}</i></span>
-                </div>
-              ))}
-            </div>
+            <CommitPanel detail={detail} color={laneColor(rows.find(r => r.id === detail.id)?.lane ?? 0)} onParent={selectCommit}
+              onOpen={f => openCommitDiff(detail.id, f)}
+              onMenu={(e, f) => menu(e, [{ label: 'Blame', run: () => openBlame(f.path) }, { label: 'File history', run: () => openHistory(f.path) }, 'sep', { label: 'Restore this version…', danger: true, run: () => restore(detail.id, f.path, false) }, { label: 'Restore the version before this commit…', danger: true, run: () => restore(detail.id, f.path, true) }])}
+              badges={<div className="cd-badges"><IssueChips text={detail.message} path={path} onChanged={refresh} /><CiBadge path={path} sha={detail.id} /><SignatureBadge path={path} sha={detail.id} /></div>}
+              tools={<div className="cd-tools"><CommitNote path={path} sha={detail.id} /><AiExplain path={path} sha={detail.id} /></div>} />
           )}
-          {tab === 'changes' && <>
-            {conflicts.length > 0 && <div className="card conflict-card"><h3>Conflicts ({conflicts.length})</h3>
-              {conflicts.map(f => <div key={f.path} className="file" onClick={() => openConflict(f.path)}><span className="m d">!</span><span className="fname">{f.path}</span><span className="link">Resolve</span></div>)}</div>}
-            <Files title={`Staged (${staged.length})`} items={staged} isStaged onAll={fs => act('Unstage', () => api.unstage(path, fs), true)} onOpen={f => openDiff(f.path, true)} onMenu={(e, f) => fileMenu(e, f, true)} />
-            <Files title={`Unstaged (${unstaged.length})`} items={unstaged} onAll={fs => act('Stage', () => api.stage(path, fs), true)} onOpen={f => openDiff(f.path, false)} onMenu={(e, f) => fileMenu(e, f, false)} />
-            <button className="link" onClick={() => setSharing(true)}>Share or apply changes as a patch…</button>
-            <div className="card">
-              <h3>{amendOn ? 'Amend last commit' : `Commit${info?.head ? ` to ${info.head}` : ''}`}</h3>
-              <textarea rows={4} placeholder={amendOn ? 'New message (blank keeps the old one)' : 'Summary'} value={msg} onChange={e => setMsg(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && (amendOn || (msg.trim() && staged.length))) doCommit() }} />
-              <label className="check"><input type="checkbox" checked={amendOn} onChange={e => setAmendOn(e.target.checked)} /> Amend previous commit</label>
-              {!amendOn && <CommitExtras path={path} msg={msg} setMsg={setMsg} />}
-              {!amendOn && <AiGenerateButton path={path} msg={msg} setMsg={setMsg} disabled={staged.length === 0} />}
-              <button className="btn" disabled={amendOn ? false : !msg.trim() || staged.length === 0} onClick={doCommit}>{amendOn ? 'Amend' : 'Commit'}</button>
-              {files.length > 1 && !conflicts.length && <button className="link" onClick={() => setComposing(files.map(f => f.path))}>Split into several commits…</button>}
-            </div>
-          </>}
+          {tab === 'changes' && <ChangesPanel branch={info?.detached ? 'detached HEAD' : info?.head ?? null} staged={staged} unstaged={unstaged} conflicts={conflicts} total={files.length}
+            msg={msg} setMsg={setMsg} amend={amendOn} setAmend={setAmendOn} onCommit={doCommit}
+            onStage={fs => act('Stage', () => api.stage(path, fs), true)} onUnstage={fs => act('Unstage', () => api.unstage(path, fs), true)}
+            onDiscardAll={async () => { if (await confirm(`Discard all ${unstaged.length} unstaged change${unstaged.length === 1 ? '' : 's'}, including new files? This cannot be undone.`, 'Discard all')) act('Discard all', () => api.discard(path, unstaged.map(f => f.path))) }}
+            onOpen={openDiff} onMenu={fileMenu} onConflict={openConflict} onCompose={() => setComposing(files.map(f => f.path))} onShare={() => setSharing(true)}
+            extras={<div className="cp-extras"><CommitExtras path={path} msg={msg} setMsg={setMsg} /><AiGenerateButton path={path} msg={msg} setMsg={setMsg} disabled={staged.length === 0} /></div>} />}
         </aside>
       </div>
 
@@ -534,23 +513,4 @@ function Split({ label, onMain, items }: { label: string; onMain: () => void; it
   )
 }
 
-function Files({ title, items, isStaged, onAll, onOpen, onMenu }: {
-  title: string; items: FileChange[]; isStaged?: boolean
-  onAll: (files: string[]) => void; onOpen: (f: FileChange) => void; onMenu: (e: React.MouseEvent, f: FileChange) => void
-}) {
-  const mark = (f: FileChange) => (isStaged ? f.staged : f.unstaged) ?? ''
-  const cls = (c: string) => (c === 'A' ? 'a' : c === 'D' ? 'd' : 'mod')
-  return (
-    <div className="card">
-      <h3>{title}{items.length > 0 && <button className="link" onClick={() => onAll(items.map(f => f.path))}>{isStaged ? 'Unstage all' : 'Stage all'}</button>}</h3>
-      {items.length === 0 && <div className="faint">Nothing here</div>}
-      {items.map(f => (
-        <div key={f.path} className="file" onClick={() => onOpen(f)} onContextMenu={e => onMenu(e, f)} title="Click for diff · right-click for more">
-          <span className={'m ' + cls(mark(f))}>{mark(f)}</span><span className="fname">{f.path}</span>
-          <button className="link" onClick={ev => { ev.stopPropagation(); onAll([f.path]) }}>{isStaged ? '−' : '+'}</button>
-        </div>
-      ))}
-    </div>
-  )
-}
 
