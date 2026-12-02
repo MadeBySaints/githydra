@@ -248,7 +248,8 @@ export function AccountsModal({ onClose }: { onClose: () => void }) {
           </div>))}
         {accts.length === 0 && <div className="empty small">No accounts yet. Tokens are kept in your OS keychain.</div>}
       </div>
-      <div className="seg hx-seg">{PROVIDERS.map(p => <button key={p.id} className={'tab' + (kind === p.id ? ' active' : '')} onClick={() => pickKind(p.id)}>{p.label}</button>)}</div>
+      <div className="seg hx-seg">{PROVIDERS.map(p => <button key={p.id} className={'tab' + (kind === p.id ? ' active' : '')} onClick={() => pickKind(p.id)}>{p.label}</button>)}
+        <button className={'tab' + (kind === 'forgejo' && host === 'git.dpsusa.dev' ? ' active' : '')} title="The Githydra Forgejo server" onClick={() => { setKind('forgejo'); setHost('git.dpsusa.dev'); setLogin(null) }}>Githydra Forgejo</button></div>
       <input placeholder={kind === 'forgejo' ? 'Server host, e.g. git.example.com' : 'Host'} value={host} onChange={e => setHost(e.target.value)} />
       {kind === 'azure' && <input placeholder="Organization (the ORG in dev.azure.com/ORG)" value={org} onChange={e => setOrg(e.target.value)} />}
       <div className="row" style={{ justifyContent: 'flex-start' }}>

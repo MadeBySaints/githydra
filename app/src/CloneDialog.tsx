@@ -13,7 +13,7 @@ export function CloneDialog({ onOpen, onClose }: { onOpen: (path: string) => voi
   const { toast } = useUi()
   const [tab, setTab] = useState<Tab>('url')
   const [url, setUrl] = useState('')
-  const [base, setBase] = useState(localStorage.getItem('githydra.forgejo') ?? 'https://')
+  const [base, setBase] = useState(localStorage.getItem('githydra.forgejo') ?? 'https://git.dpsusa.dev')
   const [token, setToken] = useState('')
   const [hasToken, setHasToken] = useState(false)
   const [repos, setRepos] = useState<RemoteRepo[] | null>(null)
@@ -47,7 +47,7 @@ export function CloneDialog({ onOpen, onClose }: { onOpen: (path: string) => voi
   return (
     <Modal title="Clone or import a repository" wide onClose={onClose}>
       <div className="seg">
-        {(['url', 'github', 'forgejo', 'gitlab', 'bitbucket', 'azure'] as Tab[]).map(t => <button key={t} className={'tab' + (t === tab ? ' active' : '')} onClick={() => { setTab(t); setBase(t === 'forgejo' ? localStorage.getItem('githydra.forgejo') ?? 'https://' : 'https://') }}>{LABEL[t]}</button>)}
+        {(['url', 'github', 'forgejo', 'gitlab', 'bitbucket', 'azure'] as Tab[]).map(t => <button key={t} className={'tab' + (t === tab ? ' active' : '')} onClick={() => { setTab(t); setBase(t === 'forgejo' ? localStorage.getItem('githydra.forgejo') ?? 'https://git.dpsusa.dev' : 'https://') }}>{LABEL[t]}</button>)}
       </div>
       {busy && <div className="faint">{busy}</div>}
 
