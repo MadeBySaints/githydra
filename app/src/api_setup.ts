@@ -1,0 +1,10 @@
+import { invoke } from '@tauri-apps/api/core'
+
+export type Identity = { local_name: string; local_email: string; global_name: string; global_email: string }
+
+const c = <T,>(cmd: string, args: Record<string, unknown> = {}) => invoke<T>(cmd, args)
+
+export const setup = {
+  identity: (path: string) => c<Identity>('identity_get', { path }),
+  setIdentity: (path: string, scope: 'local' | 'global', name: string, email: string) => c<void>('identity_set', { path, scope, name, email }),
+}
