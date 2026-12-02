@@ -13,6 +13,7 @@ import { hist } from './api_history'
 import { nextPick, squashPlan } from './selection'
 import { Avatar } from './Avatar'
 import { SetupDialog, SETUP_TABS, type SetupTab } from './SetupDialog'
+import { TerminalPanel, useTerminals } from './Terminal'
 import { MergePreview } from './MergePreview'
 import { Palette, type PaletteItem } from './Palette'
 import { RebaseDialog } from './Rebase'
@@ -55,7 +56,8 @@ export function RepoView({ path }: { path: string }) {
   const [msg, setMsg] = useState('')
   const [amendOn, setAmendOn] = useState(false)
   const [busy, setBusy] = useState('')
-  const [term, setTerm] = useState<string[] | null>(null)
+  const term = useTerminals(path)
+  const { log, toggle: toggleTerm } = term
   const [palette, setPalette] = useState(false)
   const [hosting, setHosting] = useState(false)
   const [trackerIssues, setTrackerIssues] = useState(false)
@@ -70,7 +72,6 @@ export function RepoView({ path }: { path: string }) {
   const rowsLen = useRef(0); rowsLen.current = rows.length
   const [mp, setMp] = useState<{ source: string; target: string; kind: 'merge' | 'rebase' } | null>(null)
 
-  const log = useCallback((line: string) => setTerm(t => [...(t ?? []), line].slice(-300)), [])
 
   const refresh = useCallback(async () => {
     try {
@@ -312,7 +313,7 @@ export function RepoView({ path }: { path: string }) {
     { label: 'Pop latest stash', run: () => act('Stash pop', () => api.stashApply(path, 0, true)) },
     { label: 'Undo', run: undo }, { label: 'Redo', run: redoIt },
     { label: 'Open repo in editor', hint: 'editor', run: () => openEditor() },
-    { label: 'Toggle terminal / output', run: () => setTerm(t => (t ? null : [])) },
+    { label: 'Toggle terminal / output', run: toggleTerm },
     { label: 'Update submodules', run: () => act('Update submodules', () => api.submoduleUpdate(path)) },
     ...remoteList.map(r => ({ label: `Push all tags to ${r.name}`, run: () => act(`Push all tags to ${r.name}`, () => rm.pushTag(path, r.name), true) })),
     { label: 'LFS: list tracked files', run: () => act('LFS files', () => api.lfsFiles(path), true) },
@@ -332,11 +333,11 @@ export function RepoView({ path }: { path: string }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette(true) }
-      else if ((e.ctrlKey || e.metaKey) && e.key === '`') { e.preventDefault(); setTerm(t => (t ? null : [])) }
+      else if ((e.ctrlKey || e.metaKey) && e.key === '`') { e.preventDefault(); toggleTerm() }
       else if (e.key === 'F5') { e.preventDefault(); refresh() }
     }
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
-  }, [refresh])
+  }, [refresh, toggleTerm])
 
   const opLabel = { merge: 'Merge', rebase: 'Rebase', 'cherry-pick': 'Cherry-pick', revert: 'Revert', none: '' }[info?.state ?? 'none']
 
@@ -359,7 +360,7 @@ export function RepoView({ path }: { path: string }) {
         <button className="tb" onClick={doStash}>⤓ Stash</button>
         <button className="tb" onClick={() => act('Stash pop', () => api.stashApply(path, 0, true))} disabled={!info?.stashes.length}>⤒ Pop</button>
         <span className="vsep" />
-        <button className="tb" onClick={() => setTerm(t => (t ? null : []))}>⌨ Terminal</button>
+        <button className="tb" onClick={toggleTerm}>⌨ Terminal</button>
         <button className="tb" onClick={() => openEditor()} title="Open this repository in your default editor (set it in Integrations > Editors)">↗ Editor</button>
         <button className="tb" onClick={() => setTools('gitflow')} title="Gitflow, bisect, hooks, clean, ignore, notes, patches, snippets, signing">🛠 Tools</button>
         <button className="tb" onClick={() => setSetupTab('identity')} title="Git identity and repository setup">👤 Setup</button>
@@ -490,11 +491,7 @@ export function RepoView({ path }: { path: string }) {
         </aside>
       </div>
 
-      {term && <Terminal lines={term} onClose={() => setTerm(null)} onRun={async line => {
-        setTerm(t => [...(t ?? []), '> ' + line])
-        try { const r = await api.terminal(path, line); setTerm(t => [...(t ?? []), r.output.trimEnd() + (r.code ? `\n(exit ${r.code})` : '')]) } catch (x) { setTerm(t => [...(t ?? []), String(x)]) }
-        refresh()
-      }} />}
+      {term.t.open && <TerminalPanel term={term} trees={trees} onRan={refresh} />}
 
       <footer className="status">
         <span>● {info?.detached ? 'detached HEAD' : info?.head ?? '—'}</span>
@@ -545,17 +542,3 @@ function Files({ title, items, isStaged, onAll, onOpen, onMenu }: {
   )
 }
 
-function Terminal({ lines, onRun, onClose }: { lines: string[]; onRun: (line: string) => void; onClose: () => void }) {
-  const [v, setV] = useState('')
-  const end = useRef<HTMLDivElement>(null)
-  useEffect(() => { end.current?.scrollIntoView() }, [lines])
-  return (
-    <div className="terminal">
-      <div className="term-head"><b>Output & terminal</b><span className="faint">runs in the repository folder</span><button className="link" onClick={onClose}>✕</button></div>
-      <div className="term-body">{lines.map((l, i) => <pre key={i} className={l.startsWith('$') || l.startsWith('>') ? 'cmd' : ''}>{l}</pre>)}<div ref={end} /></div>
-      <form onSubmit={e => { e.preventDefault(); if (v.trim()) { onRun(v.trim()); setV('') } }}>
-        <input autoFocus placeholder="git status" value={v} onChange={e => setV(e.target.value)} />
-      </form>
-    </div>
-  )
-}
