@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ago, api, type BlameLine, type CommitDetail, type CommitRow, type FileChange, type HistoryEntry, type RepoInfo, type Submodule, type Worktree } from './api'
 import { ConflictView } from './Conflict'
 import { DiffView, type DiffMode } from './Diff'
-import { dragProps, dropMenuItems, dropProps, GraphList, graphWidth, PAGE_SIZE, useGraphView, VisToggle, type DragPayload, type DropTarget } from './Graph'
+import { dragProps, dropMenuItems, dropProps, GraphList, graphWidth, PAGE_SIZE, useGraphView, VisToggle, wipPlace, type DragPayload, type DropTarget } from './Graph'
 import { vx } from './api_viewx'
 import { rm, splitRemoteRef, type Remote } from './api_remotes'
 import { RemotesDialog } from './Remotes'
@@ -393,6 +393,7 @@ export function RepoView({ path }: { path: string }) {
           {center.kind === 'graph' && <>
             <div className="graph-head"><span>Branch / Tag</span><span style={{ width: gw }}>{gw > 0 && 'Graph'}</span><span>Message</span><span>Author</span><span>When</span></div>
             <GraphList rows={shown} gw={gw} selected={selected} onSelect={selectCommit} onMenu={commitMenu} onNeedMore={loadMore}
+              wip={!q && files.length ? { total: files.length, staged: staged.length, conflicts: conflicts.length, ...wipPlace(rows), onClick: () => setTab('changes') } : null}
               dragRow={r => dragProps({ type: 'commit', id: r.id, short: r.short })}
               dropRef={x => dropProps({ name: x.name, remote: x.kind === 'remote' }, onDrop)} />
             {shown.length === 0 && info && <div className="empty small">{q ? 'No commits match.' : 'No commits yet.'}</div>}
