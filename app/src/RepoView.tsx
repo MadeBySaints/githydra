@@ -9,7 +9,7 @@ import { RemotesDialog } from './Remotes'
 import { MergePreview } from './MergePreview'
 import { Palette, type PaletteItem } from './Palette'
 import { RebaseDialog } from './Rebase'
-import { useUi } from './ui'
+import { useUi, type MenuItem } from './ui'
 import { commitWithOpts, fx } from './api_features'
 import { ToolsDialog, type ToolTab } from './ToolsDialog'
 import { CommitExtras } from './ToolsMsg'
@@ -210,7 +210,7 @@ export function RepoView({ path }: { path: string }) {
     ]),
     { label: 'Create branch from here…', run: () => newBranch(name) },
     { label: 'Show only this in graph', run: () => gv.solo(visKey(remote ? 'remote' : 'branch', name), allKeys) },
-    ...(remote ? remoteBranchItems(name) : []),
+    ...(remote ? remoteBranchItems(name) : upstreamItems(name)),
     ...(remote ? [] : ['sep' as const,
       { label: 'Rename…', run: async () => { const n = await ask('Rename branch', { initial: name }); if (n) act(`Rename ${name}`, () => api.renameBranch(path, name, n)) } },
       ...(isCurrent ? [] : [{ label: 'Delete', danger: true, run: async () => { if (await confirm(`Delete branch ${name}?`, 'Delete')) act(`Delete ${name}`, () => api.deleteBranch(path, name, false).catch(async (x) => { if (await confirm(String(x) + '\n\nForce delete?', 'Force delete')) return api.deleteBranch(path, name, true); throw x })) } }]),
@@ -230,6 +230,19 @@ export function RepoView({ path }: { path: string }) {
     const s = splitRemoteRef(name, remoteList)
     return s ? ['sep' as const, { label: `Delete on ${s.remote}…`, danger: true, run: () => deleteOnRemote(s.remote, 'branch', s.branch) }] : []
   }
+  const upstreamItems = (name: string): MenuItem[] => {
+    const up = info?.local.find(b => b.name === name)?.upstream
+    if (!remoteList.length) return []
+    return [
+      { label: 'Set upstream…', run: async () => { const u = await ask(`Remote branch for ${name} to track`, { initial: up ?? `${remoteList[0].name}/${name}` }); if (u) act(`Track ${u}`, () => rm.setUpstream(path, name, u)) } },
+      ...(up ? [{ label: `Stop tracking ${up}`, run: () => act(`Stop tracking ${up}`, () => rm.setUpstream(path, name)) }] : []),
+    ]
+  }
+  const fetchItems: MenuItem[] = [
+    { label: 'Fetch all remotes', run: () => act('Fetch', () => api.fetch(path), true) },
+    ...remoteList.map(r => ({ label: `Fetch ${r.name}`, run: () => act(`Fetch ${r.name}`, () => api.fetch(path, r.name), true) })),
+  ]
+  const pushToItems: MenuItem[] = remoteList.length > 1 ? remoteList.map(r => ({ label: `Push current branch to ${r.name}`, run: () => act(`Push to ${r.name}`, () => rm.pushTo(path, r.name), true) })) : []
   const openEditor = (file?: string) => openInDefaultEditor(path, file).then(id => toast(`Opened in ${id}`)).catch(x => toast(String(x), 'err'))
   const fileMenu = (e: React.MouseEvent, f: FileChange, isStaged: boolean) => menu(e, [
     { label: isStaged ? 'Unstage' : 'Stage', run: () => act(isStaged ? 'Unstage' : 'Stage', () => (isStaged ? api.unstage : api.stage)(path, [f.path]), true) },
@@ -265,6 +278,8 @@ export function RepoView({ path }: { path: string }) {
     { label: 'Add remote…', run: async () => { const n = await ask('Remote name', { initial: 'origin' }); const u = n && await ask('Remote URL'); if (n && u) act('Add remote', () => api.remoteAdd(path, n, u)) } },
     { label: 'Add worktree…', run: async () => { const b = await ask('Branch for the new worktree'); const d = b && await ask('Worktree folder (full path)'); if (b && d) act('Add worktree', () => api.worktreeAdd(path, d, b)) } },
     { label: 'Manage remotes…', run: () => setShowRemotes(true) },
+    ...remoteList.map(r => ({ label: `Fetch ${r.name}`, run: () => act(`Fetch ${r.name}`, () => api.fetch(path, r.name), true) })),
+    ...pushToItems.map(i => i as PaletteItem),
     { label: 'Tracker issues…', hint: 'Jira / Linear', run: () => setTrackerIssues(true) },
     ...(['gitflow', 'bisect', 'hooks', 'clean', 'ignore', 'templates', 'snippets', 'notes', 'patches', 'signing'] as ToolTab[]).map(t => ({ label: `Tools: ${t}`, hint: 'workflow', run: () => setTools(t) })),
     ...(info?.local ?? []).map(b => ({ label: `Checkout ${b.name}`, hint: 'branch', run: () => act(`Checkout ${b.name}`, () => api.checkout(path, b.name)) })),
@@ -288,10 +303,11 @@ export function RepoView({ path }: { path: string }) {
         <button className="tb" onClick={undo} title="Undo last HEAD move">↶ Undo</button>
         <button className="tb" onClick={redoIt}>↷ Redo</button>
         <span className="vsep" />
-        <button className="tb" onClick={() => act('Fetch', () => api.fetch(path), true)}>⟳ Fetch</button>
+        <Split label="⟳ Fetch" onMain={() => act('Fetch', () => api.fetch(path), true)} items={fetchItems} />
         <Split label="⇣ Pull" onMain={() => act('Pull', () => api.pull(path, false))} items={[{ label: 'Pull (merge)', run: () => act('Pull', () => api.pull(path, false)) }, { label: 'Pull (rebase)', run: () => act('Pull --rebase', () => api.pull(path, true)) }]} />
         <Split label={`⇡ Push${current && current.ahead ? ` ${current.ahead}` : ''}`} onMain={() => act('Push', () => api.push(path, false), true)} items={[
           { label: 'Push', run: () => act('Push', () => api.push(path, false), true) },
+          ...pushToItems,
           ...remoteList.map(r => ({ label: `Push all tags to ${r.name}`, run: () => act(`Push all tags to ${r.name}`, () => rm.pushTag(path, r.name), true) })),
           { label: 'Force push (with lease)…', danger: true, run: async () => { if (await confirm('Force push with lease to the remote branch?', 'Force push')) act('Force push', () => api.push(path, true), true) } },
         ]} />
