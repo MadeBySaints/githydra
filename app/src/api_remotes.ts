@@ -13,6 +13,8 @@ export const rm = {
   rename: (path: string, old: string, name: string) => c<string>('remote_rename', { path, old, new: name }),
   remove: (path: string, name: string) => c<string>('remote_remove', { path, name }),
   add: (path: string, name: string, url: string) => c<string>('remote_add', { path, name, url }),
+  autoFetch: (path: string) => c<void>('auto_fetch', { path }),
+  refsStamp: (path: string) => c<string>('refs_stamp', { path }),
   pushTo: (path: string, remote: string, force = false) => c<string>('push_to', { path, remote, force }),
   /** upstream omitted: stop tracking. */
   setUpstream: (path: string, branch: string, upstream?: string) => c<string>('set_upstream', { path, branch, upstream }),

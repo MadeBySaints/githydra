@@ -89,6 +89,43 @@ pub(crate) fn fetch_remotes(path: &str, only: Option<String>) -> Res<String> {
     }
 }
 
+/// Background fetch of every remote. Never opens a credential or passphrase prompt; it fails instead.
+#[tauri::command(async)]
+pub fn auto_fetch(path: String) -> Res<()> {
+    let mut failed = vec![];
+    for r in remote_list(path.clone())? {
+        let env = vec![("GCM_INTERACTIVE".to_string(), "never".to_string()), ("SSH_ASKPASS_REQUIRE".to_string(), "never".to_string())];
+        if let Err(x) = run(&path, with_auth(&path, &r.name, &["fetch", "--prune", "--tags", &r.name]), None, env) {
+            failed.push(format!("{}: {x}", r.name));
+        }
+    }
+    if failed.is_empty() {
+        Ok(())
+    } else {
+        Err(failed.join("\n"))
+    }
+}
+
+/// A cheap fingerprint of HEAD, all refs and the in-progress state, so the UI can notice changes made elsewhere.
+#[tauri::command(async)]
+pub fn refs_stamp(path: String) -> Res<String> {
+    use std::hash::{Hash, Hasher};
+    let r = Repository::open(&path).map_err(|x| x.to_string())?;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    format!("{:?}", r.state()).hash(&mut h);
+    if let Ok(head) = r.find_reference("HEAD") {
+        head.symbolic_target().hash(&mut h);
+        head.target().map(|o| o.to_string()).hash(&mut h);
+    }
+    for x in r.references().map_err(|x| x.to_string())?.flatten() {
+        x.name().hash(&mut h);
+        x.target().map(|o| o.to_string()).hash(&mut h);
+    }
+    // stashes below the newest one only show up in the reflog
+    r.reflog("refs/stash").map(|l| l.len()).unwrap_or(0).hash(&mut h);
+    Ok(format!("{:016x}", h.finish()))
+}
+
 /// Push the current branch to a chosen remote. Sets tracking only if the branch has none.
 #[tauri::command(async)]
 pub fn push_to(path: String, remote: String, force: bool) -> Res<String> {
@@ -218,6 +255,22 @@ pub(crate) mod tests {
         git(&w, &["remote", "add", "broken", "/does/not/exist"]).unwrap();
         let err = fetch_remotes(&w, None).unwrap_err();
         assert!(err.starts_with("broken:"), "{err}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn stamp_changes_with_refs_and_auto_fetch_runs() {
+        let (w, _b, root) = with_remote("stamp");
+        let a = refs_stamp(w.clone()).unwrap();
+        assert_eq!(a, refs_stamp(w.clone()).unwrap());
+        git(&w, &["branch", "feat"]).unwrap();
+        let b = refs_stamp(w.clone()).unwrap();
+        assert_ne!(a, b);
+        git(&w, &["checkout", "-q", "feat"]).unwrap();
+        assert_ne!(b, refs_stamp(w.clone()).unwrap(), "switching branch counts");
+        auto_fetch(w.clone()).unwrap();
+        git(&w, &["remote", "add", "broken", "/does/not/exist"]).unwrap();
+        assert!(auto_fetch(w).unwrap_err().contains("broken"));
         let _ = std::fs::remove_dir_all(&root);
     }
 
