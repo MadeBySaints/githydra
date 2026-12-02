@@ -26,7 +26,7 @@ export default function App() {
         ))}
         <button className="tab">＋</button>
         <div className="spacer" />
-        <button className="pill ghost">GitHub Sync · Pro</button>
+        <button className="pill ghost" disabled title="Two-way GitHub sync is coming soon">GitHub Sync · Coming soon</button>
       </header>
 
       <div className="main">
