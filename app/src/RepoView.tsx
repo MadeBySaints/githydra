@@ -11,6 +11,7 @@ import { SearchBox, type Found } from './Search'
 import { CompareView, type CompareSide } from './Compare'
 import { hist } from './api_history'
 import { nextPick, squashPlan } from './selection'
+import { Avatar } from './Avatar'
 import { MergePreview } from './MergePreview'
 import { Palette, type PaletteItem } from './Palette'
 import { RebaseDialog } from './Rebase'
@@ -452,7 +453,7 @@ export function RepoView({ path }: { path: string }) {
               <h3 style={{ fontSize: 14 }}>{detail.message.split('\n')[0]}</h3>
               <IssueChips text={detail.message} path={path} onChanged={refresh} />
               {detail.message.split('\n').slice(1).join('\n').trim() && <pre className="body">{detail.message.split('\n').slice(1).join('\n').trim()}</pre>}
-              <div className="faint">{detail.author} · {ago(detail.time)} · <code>{detail.id.slice(0, 10)}</code> <CiBadge path={path} sha={detail.id} /></div>
+              <div className="faint" title={detail.email}><Avatar name={detail.author} />{detail.author} · {ago(detail.time)} · <code>{detail.id.slice(0, 10)}</code> <CiBadge path={path} sha={detail.id} /></div>
               <SignatureBadge path={path} sha={detail.id} />
               <CommitNote path={path} sha={detail.id} />
               <AiExplain path={path} sha={detail.id} />

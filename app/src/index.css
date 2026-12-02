@@ -312,3 +312,8 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--gold2); }
 .cmp-title { padding: 0 14px; }
 .cmp-commit { display: flex; gap: 8px; padding: 3px 4px; border-radius: 6px; cursor: pointer; font-size: 12.5px; }
 .cmp-commit:hover { background: var(--panel); }
+
+/* Local initials avatars */
+.avatar { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 6px; border-radius: 50%; vertical-align: middle; font-size: 9px; font-weight: 800; color: var(--bg); }
+.av-0 { background: var(--gold); } .av-1 { background: var(--cyan); } .av-2 { background: var(--violet); }
+.av-3 { background: var(--good); } .av-4 { background: var(--warn); } .av-5 { background: var(--bad); }
