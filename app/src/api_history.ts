@@ -13,5 +13,6 @@ export const hist = {
   compare: (path: string, a: string, b: string) => c<Comparison>('compare', { path, a, b }),
   rebaseRange: (path: string, base: string) => c<CommitRow[]>('rebase_range', { path, base }),
   applyCommits: (path: string, shas: string[], revert: boolean) => c<string>('apply_commits', { path, shas, revert }),
+  restoreFile: (path: string, sha: string, file: string, before: boolean) => c<void>('restore_file', { path, sha, file, before }),
   compareFile: (path: string, a: string, b: string, file: string) => c<string>('compare_file', { path, a, b, file }),
 }
