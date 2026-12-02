@@ -298,3 +298,5 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--gold2); }
 .more-row > code, .more-row > .grow { flex: 1; min-width: 0; }
 
 .fetch-warn { color: var(--warn); cursor: help; }
+
+.commit-row.wip .msg { font-style: italic; color: var(--muted); }

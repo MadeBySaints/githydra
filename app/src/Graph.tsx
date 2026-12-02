@@ -43,9 +43,33 @@ export function GraphCell({ row, width }: { row: CommitRow; width: number }) {
 
 export const PAGE_SIZE = 500
 
+export type Wip = { total: number; staged: number; conflicts: number; lane: number; linked: boolean; onClick: () => void }
+
+/** Where the "uncommitted changes" node sits: HEAD's lane, joined by a line when HEAD is the top row. */
+export function wipPlace(rows: CommitRow[]): { lane: number; linked: boolean } {
+  const i = rows.findIndex(r => r.refs.some(x => x.head))
+  return i < 0 ? { lane: 0, linked: false } : { lane: rows[i].lane, linked: i === 0 }
+}
+
+function WipRow({ wip, gw }: { wip: Wip; gw: number }) {
+  const x = laneX(wip.lane), mid = ROW_H / 2
+  const parts = [`${wip.total} file${wip.total === 1 ? '' : 's'}`, wip.staged ? `${wip.staged} staged` : '', wip.conflicts ? `${wip.conflicts} conflicted` : ''].filter(Boolean)
+  return (
+    <div className="commit-row wip" onClick={wip.onClick} title="Show the changes">
+      <span />
+      {gw > 0 ? <svg width={gw} height={ROW_H} style={{ display: 'block', overflow: 'visible' }}>
+        {wip.linked && <line x1={x} y1={mid} x2={x} y2={ROW_H} stroke={col(wip.lane)} strokeWidth={2} strokeDasharray="3 3" />}
+        <circle cx={x} cy={mid} r={5} fill="var(--bg)" stroke={col(wip.lane)} strokeWidth={2} strokeDasharray="3 2" />
+      </svg> : <span />}
+      <span className="msg">Uncommitted changes · {parts.join(', ')}</span><span /><span className="when">now</span>
+    </div>
+  )
+}
+
 /** Windowed commit list: only rows near the viewport are in the DOM, so huge histories stay smooth. Scrolls inside the nearest `.graph`. */
-export function GraphList({ rows, gw, selected, onSelect, onMenu, onNeedMore, dragRow, dropRef }: {
+export function GraphList({ rows, gw, selected, onSelect, onMenu, onNeedMore, dragRow, dropRef, wip }: {
   rows: CommitRow[]; gw: number; selected: string | null
+  wip?: Wip | null
   onSelect: (id: string) => void; onMenu: (e: React.MouseEvent, r: CommitRow) => void
   onNeedMore: () => void
   dragRow?: (r: CommitRow) => React.HTMLAttributes<HTMLElement>
@@ -78,7 +102,8 @@ export function GraphList({ rows, gw, selected, onSelect, onMenu, onNeedMore, dr
 
   const end = Math.min(win.end, rows.length)
   const start = Math.min(win.start, end)
-  return (
+  return (<>
+    {wip && <WipRow wip={wip} gw={gw} />}
     <div ref={box} className="vx-list">
       <div style={{ height: start * ROW_H }} />
       {rows.slice(start, end).map(r => (
@@ -91,7 +116,7 @@ export function GraphList({ rows, gw, selected, onSelect, onMenu, onNeedMore, dr
       ))}
       <div style={{ height: Math.max(0, rows.length - end) * ROW_H }} />
     </div>
-  )
+  </>)
 }
 
 export type GraphView = {
