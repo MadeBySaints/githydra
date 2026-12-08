@@ -26,18 +26,36 @@ function Neon({ d, lane, dashed }: { d: string; lane: number; dashed?: boolean }
   </>
 }
 
+type Seg = { lane: number; d: string }
+
+/**
+ * Glows are painted in one pass and lines in a second, so no lane's glow can tint another
+ * lane's line. The ref connector goes last, above both: where a lane turns into the node at
+ * the same height, stacking the two would otherwise double the stroke and change its weight.
+ */
+function Lanes({ segs, lead }: { segs: Seg[]; lead?: string }) {
+  return <>
+    {segs.map((s, i) => <path key={'g' + i} d={s.d} fill="none" className="lane-glow" style={{ stroke: laneColor(s.lane) }} />)}
+    {segs.map((s, i) => <path key={'l' + i} d={s.d} fill="none" className="lane-line" style={{ stroke: laneColor(s.lane) }} />)}
+    {lead && <path d={lead} className="lane-lead" />}
+  </>
+}
+
 /** One row of the commit graph: pass-through lines, joins from above, lines to parents, and the commit node. */
 export function GraphCell({ row, width, height }: { row: CommitRow; width: number; height: number }) {
   const x = laneX(row.lane), mid = height / 2, color = laneColor(row.lane)
   const merge = row.to_parents.length > 1
   const r = Math.min(NODE_R, mid - 3)
+  const segs: Seg[] = [
+    ...row.pass.map(l => ({ lane: l, d: `M${laneX(l)} 0V${height}` })),
+    ...(row.from_above ? [{ lane: row.lane, d: `M${x} 0V${mid}` }] : []),
+    ...row.merge_in.map(l => ({ lane: l, d: joinPath(l, row.lane, height) })),
+    ...row.to_parents.map(l => ({ lane: l, d: l === row.lane ? `M${x} ${mid}V${height}` : branchPath(row.lane, l, height) })),
+  ]
+  const lead = row.refs.length > 0 ? `M-8 ${mid}H${x}` : undefined
   return (
     <svg className="graph-svg" width={width} height={height}>
-      {row.refs.length > 0 && <path d={`M-8 ${mid}H${x}`} className="lane-lead" style={{ stroke: color }} />}
-      {row.pass.map(l => <Neon key={'p' + l} lane={l} d={`M${laneX(l)} 0V${height}`} />)}
-      {row.from_above && <Neon lane={row.lane} d={`M${x} 0V${mid}`} />}
-      {row.merge_in.map(l => <Neon key={'m' + l} lane={l} d={joinPath(l, row.lane, height)} />)}
-      {row.to_parents.map((l, i) => <Neon key={'t' + i} lane={l} d={l === row.lane ? `M${x} ${mid}V${height}` : branchPath(row.lane, l, height)} />)}
+      <Lanes segs={segs} lead={lead} />
       {merge
         ? <><circle cx={x} cy={mid} r={9} className="node-halo" style={{ fill: color }} /><circle cx={x} cy={mid} r={5.5} className="node-dot" style={{ fill: color }} /></>
         : <g>
