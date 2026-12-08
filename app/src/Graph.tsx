@@ -26,6 +26,12 @@ export function graphWidth(rows: CommitRow[]): number {
 /** Rows carry their lane colour as --lc for accents. */
 const lane = (l: number) => ({ '--lc': laneColor(l) }) as React.CSSProperties
 
+/**
+ * How far past the Branch / Tag cell the pill connector runs. It stops short of the node so
+ * it never covers the halo or the ring: 14px out for a commit node, 9px for a merge dot.
+ */
+const leadEnd = (r: CommitRow) => ({ '--lead-end': laneX(r.lane) - (r.to_parents.length > 1 ? 10 : 12.5) + 'px' }) as React.CSSProperties
+
 // ---------------------------------------------------------------------------------------------
 // Virtualized list, branch visibility, drag and drop
 // ---------------------------------------------------------------------------------------------
@@ -105,7 +111,7 @@ export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeed
     <div ref={box} className="vx-list">
       <div style={{ height: start * h }} />
       {rows.slice(start, end).map(r => (
-        <div key={r.id} style={lane(r.lane)} className={'commit-row' + (r.to_parents.length > 1 ? ' merge' : '') + ((picked?.length ? picked.includes(r.id) : r.id === selected) ? ' selected' : '')} onMouseDown={e => { if (e.shiftKey) e.preventDefault() }} onClick={e => onSelect(r.id, e)} onContextMenu={e => onMenu(e, r)} {...dragRow?.(r)}>
+        <div key={r.id} style={{ ...lane(r.lane), ...leadEnd(r) }} className={'commit-row' + (r.to_parents.length > 1 ? ' merge' : '') + ((picked?.length ? picked.includes(r.id) : r.id === selected) ? ' selected' : '')} onMouseDown={e => { if (e.shiftKey) e.preventDefault() }} onClick={e => onSelect(r.id, e)} onContextMenu={e => onMenu(e, r)} {...dragRow?.(r)}>
           <RefLabels refs={r.refs} dropRef={dropRef} />
           {gw > 0 && <GraphCell row={r} width={gw} height={h} />}
           <span className="msg" title={r.body ? `${r.summary}\n\n${r.body}` : r.summary}>{r.summary}<IssueChips text={r.summary} />{r.body && <span className="msg-body">{r.body}</span>}</span>

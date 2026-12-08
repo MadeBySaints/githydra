@@ -4,8 +4,8 @@ export const LANE_COLORS = 10
 export const laneX = (l: number) => PAD + l * LANE_W
 /** Themes define --lane-0 … --lane-9. */
 export const laneColor = (l: number) => `var(--lane-${l % LANE_COLORS})`
-// The pill connector's colour is --lead, defined on .commit-row in index.css, because the same
-// line is continued by a CSS element in the Branch / Tag cell and must match it exactly.
+// The pill connector is a single element in the Branch / Tag cell (.ref-line in index.css),
+// coloured by --lead on .commit-row; the graph SVG does not draw any part of it.
 
 const turn = (dx: number, mid: number) => Math.min(TURN, Math.abs(dx), mid)
 

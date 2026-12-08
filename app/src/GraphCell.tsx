@@ -30,14 +30,14 @@ type Seg = { lane: number; d: string }
 
 /**
  * Glows are painted in one pass and lines in a second, so no lane's glow can tint another
- * lane's line. The ref connector goes last, above both: where a lane turns into the node at
- * the same height, stacking the two would otherwise double the stroke and change its weight.
+ * lane's line. The pill connector is not drawn here: it is a single element in the Branch /
+ * Tag cell (.ref-line), because a CSS background and an SVG stroke never round to the same
+ * thickness at fractional DPI and the two halves would meet in a visible step.
  */
-function Lanes({ segs, lead }: { segs: Seg[]; lead?: string }) {
+function Lanes({ segs }: { segs: Seg[] }) {
   return <>
     {segs.map((s, i) => <path key={'g' + i} d={s.d} fill="none" className="lane-glow" style={{ stroke: laneColor(s.lane) }} />)}
     {segs.map((s, i) => <path key={'l' + i} d={s.d} fill="none" className="lane-line" style={{ stroke: laneColor(s.lane) }} />)}
-    {lead && <path d={lead} className="lane-lead" />}
   </>
 }
 
@@ -52,10 +52,9 @@ export function GraphCell({ row, width, height }: { row: CommitRow; width: numbe
     ...row.merge_in.map(l => ({ lane: l, d: joinPath(l, row.lane, height) })),
     ...row.to_parents.map(l => ({ lane: l, d: l === row.lane ? `M${x} ${mid}V${height}` : branchPath(row.lane, l, height) })),
   ]
-  const lead = row.refs.length > 0 ? `M-8 ${mid}H${x}` : undefined
   return (
     <svg className="graph-svg" width={width} height={height}>
-      <Lanes segs={segs} lead={lead} />
+      <Lanes segs={segs} />
       {merge
         ? <><circle cx={x} cy={mid} r={9} className="node-halo" style={{ fill: color }} /><circle cx={x} cy={mid} r={5.5} className="node-dot" style={{ fill: color }} /></>
         : <g>

@@ -361,7 +361,6 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--gold2); }
 .graph-svg { display: block; overflow: visible; }
 .lane-glow { stroke-width: 7; opacity: .2; stroke-linecap: butt; }
 .lane-line { stroke-width: 2.4; }
-.lane-lead { stroke-width: 1.5; stroke-linecap: butt; stroke: var(--lead); fill: none; }
 .node-halo { opacity: .22; }
 .node-face { stroke-width: 2.4; }
 .node-dot { stroke: var(--bg); stroke-width: 1.5; }
@@ -381,12 +380,13 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--gold2); }
 /* Portalled to the body, so the scrolling graph cannot clip it. */
 .ref-pop { display: flex; flex-direction: column; gap: 4px; position: fixed; z-index: 60; padding: 6px; min-width: max-content; max-width: 340px; background: var(--panel2); border: 1px solid var(--line2); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
 .ref-pop .ref-pill { max-width: 320px; }
-/* The line from a pill to its node. It is drawn in two pieces — this element fills the
-   Branch / Tag cell and the SVG draws the rest of the way to the node — so both must use
-   --lead exactly: an opaque mix, since a translucent hairline picks up the glow of any lane
-   it crosses and reads as a broken line. */
+/* The line from a pill to its node: one element, so its colour and thickness cannot change
+   along its length. It reaches into the graph column with a negative margin — the row grid
+   has an 8px column gap — and stops at --lead-end, short of the node's halo. A CSS
+   background and an SVG stroke round differently at fractional DPI, which is why the far
+   half used to be drawn in the SVG and always met this half in a visible step. */
 .commit-row { --lead: color-mix(in srgb, var(--lc, var(--violet)) 62%, var(--bg)); }
-.ref-line { flex: 1; min-width: 0; height: 1.5px; margin-right: -8px; background: var(--lead); }
+.ref-line { position: relative; z-index: 1; pointer-events: none; flex: 1; min-width: 0; height: 1.5px; margin-right: calc(-8px - var(--lead-end, 0px)); background: var(--lead); }
 
 /* Graph columns. Widths, and which fields fit, come from graphcols.ts as --gcols. */
 .graph.hide-author .graph-head .author, .graph.hide-author .commit-row:not(.hist) .author,
