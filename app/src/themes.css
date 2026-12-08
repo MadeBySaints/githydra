@@ -8,6 +8,10 @@ body { font-size: var(--fs, 14px); }
 :root[data-theme='light'] {
   --lane-0: #d6159f; --lane-1: #007fa8; --lane-2: #7b2fd6; --lane-3: #008f62; --lane-4: #a87c00;
   --lane-5: #d35400; --lane-6: #3350e0; --lane-7: #d11f55; --lane-8: #4e8f00; --lane-9: #a529b8;
+  /* On white the same glow reads as a shadow, so it spreads wider, softer and much fainter:
+     the extra width (--glow-w0/1) is what keeps it from looking like a flat outline. */
+  --glow-blur: 2.4px; --glow-o0: .05; --glow-o1: .08; --glow-o2: .11;
+  --glow-w0: 7.2; --glow-w1: 4.2;
 }
 .commit-row { height: var(--row-h, 40px); }
 

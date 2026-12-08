@@ -1,16 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ago, type CommitRow, type RefLabel } from './api'
 import type { MenuItem } from './ui'
 import { windowRange, type Win } from './vxlogic'
 import { IssueChips } from './TrackerIssues'
 import { Avatar } from './Avatar'
-import { GraphCell, useRowHeight, WipCell } from './GraphCell'
+import { GlowSegs, GraphCell, rowSegs, useGlowWidths, useRowHeight, WipCell, wipSegs } from './GraphCell'
 import { RefLabels } from './RefLabels'
 import { StatCell } from './StatCell'
 import { useStats, type LoadStats } from './useStats'
 import { laneColor, laneX, PAD } from './graphshape'
 
 const MIN_GRAPH_W = 60 // fits the "GRAPH" column header
+/** Slack above and below the glow overlay's rows, so a blur at the edge can fade out. */
+const GLOW_PAD = 4
 
 export function graphWidth(rows: CommitRow[]): number {
   let m = 0
@@ -72,6 +74,7 @@ export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeed
 }) {
   const box = useRef<HTMLDivElement>(null)
   const h = useRowHeight()
+  const glowW = useGlowWidths()
   const height = useRef(h); height.current = h
   const [win, setWin] = useState<Win>(() => windowRange(0, 900, h, rows.length))
   const more = useRef(onNeedMore); more.current = onNeedMore
@@ -105,25 +108,54 @@ export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeed
 
   const end = Math.min(win.end, rows.length)
   const start = Math.min(win.start, end)
-  const stats = useStats(rows.slice(start, end).map(r => r.id), loadStats)
-  return (<>
-    {wip && <WipRow wip={wip} gw={gw} h={h} />}
-    <div ref={box} className="vx-list">
-      <div style={{ height: start * h }} />
-      {rows.slice(start, end).map(r => (
-        <div key={r.id} style={{ ...lane(r.lane), ...leadEnd(r) }} className={'commit-row' + (r.to_parents.length > 1 ? ' merge' : '') + ((picked?.length ? picked.includes(r.id) : r.id === selected) ? ' selected' : '')} onMouseDown={e => { if (e.shiftKey) e.preventDefault() }} onClick={e => onSelect(r.id, e)} onContextMenu={e => onMenu(e, r)} {...dragRow?.(r)}>
-          <RefLabels refs={r.refs} dropRef={dropRef} />
-          {gw > 0 && <GraphCell row={r} width={gw} height={h} />}
-          <span className="msg" title={r.body ? `${r.summary}\n\n${r.body}` : r.summary}>{r.summary}<IssueChips text={r.summary} />{r.body && <span className="msg-body">{r.body}</span>}</span>
-          <span className="author"><Avatar name={r.author} />{r.author}</span>
-          <StatCell s={stats.get(r.id)} />
-          <code className="sha">{r.short}</code>
-          <span className="when" title={new Date(r.time * 1000).toLocaleString()}>{ago(r.time)}</span>
-        </div>
-      ))}
-      <div style={{ height: Math.max(0, rows.length - end) * h }} />
+  const vis = rows.slice(start, end)
+  const stats = useStats(vis.map(r => r.id), loadStats)
+
+  // The glow of every visible row lives in one overlay, not in each row. It has to paint above
+  // the row tints (a hover or selected row would otherwise dim its own light), and one layer
+  // means the row edges can be placed to meet exactly, with one blur pass for all of them.
+  // Its left edge comes from a rendered cell, so it follows the columns being resized.
+  const wrap = useRef<HTMLDivElement>(null)
+  const [gx, setGx] = useState(0)
+  useLayoutEffect(() => {
+    const el = wrap.current, cell = el?.querySelector('.graph-svg')
+    if (!el || !cell) return
+    const x = Math.round(cell.getBoundingClientRect().left - el.getBoundingClientRect().left)
+    setGx(p => (p === x ? p : x))
+  }) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const wipH = wip ? h : 0
+  // With the first row on screen the WIP row is part of the band too, so their glows meet.
+  const atTop = start === 0
+  // The band is a little taller than its rows so a blur at the very top and bottom has room to
+  // fade; the ribbons themselves stop exactly on their row, so neighbours abut and never overlap.
+  const bandTop = (atTop ? 0 : wipH + start * h) - GLOW_PAD
+  const bandH = (atTop ? wipH : 0) + (end - start) * h + GLOW_PAD * 2
+  return (
+    <div ref={wrap} className="vx-gwrap">
+      {wip && <WipRow wip={wip} gw={gw} h={h} />}
+      <div ref={box} className="vx-list">
+        <div style={{ height: start * h }} />
+        {vis.map(r => (
+          <div key={r.id} style={{ ...lane(r.lane), ...leadEnd(r) }} className={'commit-row' + (r.to_parents.length > 1 ? ' merge' : '') + ((picked?.length ? picked.includes(r.id) : r.id === selected) ? ' selected' : '')} onMouseDown={e => { if (e.shiftKey) e.preventDefault() }} onClick={e => onSelect(r.id, e)} onContextMenu={e => onMenu(e, r)} {...dragRow?.(r)}>
+            <RefLabels refs={r.refs} dropRef={dropRef} />
+            {gw > 0 && <GraphCell row={r} width={gw} height={h} />}
+            <span className="msg" title={r.body ? `${r.summary}\n\n${r.body}` : r.summary}>{r.summary}<IssueChips text={r.summary} />{r.body && <span className="msg-body">{r.body}</span>}</span>
+            <span className="author"><Avatar name={r.author} />{r.author}</span>
+            <StatCell s={stats.get(r.id)} />
+            <code className="sha">{r.short}</code>
+            <span className="when" title={new Date(r.time * 1000).toLocaleString()}>{ago(r.time)}</span>
+          </div>
+        ))}
+        <div style={{ height: Math.max(0, rows.length - end) * h }} />
+      </div>
+      {gw > 0 && <svg className="vx-glow-layer" width={gw} height={bandH}
+        style={{ left: gx, top: bandTop, width: gw, height: bandH }}>
+        {atTop && wip?.linked && <GlowSegs segs={wipSegs(wip.lane, h)} dy={-bandTop} widths={glowW} />}
+        {vis.map((r, i) => <GlowSegs key={r.id} segs={rowSegs(r, h)} dy={wipH + (start + i) * h - bandTop} widths={glowW} />)}
+      </svg>}
     </div>
-  </>)
+  )
 }
 
 export type GraphView = {

@@ -359,11 +359,24 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--gold2); }
 .commit-row.merge .msg { color: var(--muted); }
 .commit-row.hist .msg { border-left: 0; padding-left: 0; }
 .graph-svg { display: block; overflow: visible; }
-/* The line's glow is what makes the neon look, so it has to read the same along the whole
-   lane. At 7px/20% it was much weaker than the ring of glow around a node, and the line
-   visibly went dark between nodes. 8px at 40% keeps a bright tube all the way; the node
-   halo is only a hint on top, not a second, wider light. */
-.lane-glow { stroke-width: 8; opacity: .4; stroke-linecap: butt; }
+/* Every visible row's glow is painted once, in this overlay, instead of inside each row. Two
+   rows drawn separately double their brightness where their bled ends overlap, which showed as
+   a bright line at each row boundary; one layer has neither a seam nor a double paint. It sits
+   above the rows so a hover or selection tint cannot dim the light, and below nothing else that
+   matters: the glow is the same colour as the line it surrounds. */
+.vx-gwrap { position: relative; }
+.vx-glow-layer { position: absolute; pointer-events: none; }
+/* The glow is a filled ribbon (built in glowshape.ts), not a stroke: a stroke has one width for
+   the whole lane, but the light has to stay full width on a straight run and narrow where the
+   lane bends into a node. Three nested ribbons at falling opacity, blurred as one group, give a
+   soft edge instead of a hard band. Each row's ribbons stop exactly on its edge, so two rows
+   meet instead of overlapping: overlapping them paints the joint twice as bright, which read as
+   a stripe at every row. */
+.lane-glow { filter: blur(var(--glow-blur, 1.8px)); }
+.lane-glow path { stroke: none; }
+.lane-glow .glow-0 { fill: currentColor; opacity: var(--glow-o0, .12); }
+.lane-glow .glow-1 { fill: currentColor; opacity: var(--glow-o1, .17); }
+.lane-glow .glow-2 { fill: currentColor; opacity: var(--glow-o2, .2); }
 .lane-line { stroke-width: 2.4; }
 .node-halo { opacity: .12; }
 .node-face { stroke-width: 2.4; }

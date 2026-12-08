@@ -8,6 +8,7 @@ export const laneColor = (l: number) => `var(--lane-${l % LANE_COLORS})`
 // coloured by --lead on .commit-row; the graph SVG does not draw any part of it.
 
 const turn = (dx: number, mid: number) => Math.min(TURN, Math.abs(dx), mid)
+export { turn }
 
 /** From this node sideways to lane `to`, then down into the next row. */
 export function branchPath(from: number, to: number, h: number): string {
