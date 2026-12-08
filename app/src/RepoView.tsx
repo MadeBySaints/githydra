@@ -435,12 +435,13 @@ export function RepoView({ path, st, upd }: { path: string; st: Settings; upd: (
         <Tool icon="cloud" label="Cloud" onClick={() => setShowCloud(true)} title="Optional: share patches and back up through your own Google Drive, OneDrive or Dropbox folder" />
         <Tool icon="pr" label="PRs" onClick={() => setHosting(true)} title="Pull requests, issues and CI on the hosting service" />
         <Tool icon="list" label="Tracker" onClick={() => setTrackerIssues(true)} title="My Jira / Linear issues: branch, status, comment" />
-        <div className="spacer" />
-        {busy && <span className="busy">{busy}…</span>}
-        <label className="check vx-opt" title="Show only the current branch in the graph"><input type="checkbox" checked={gv.onlyCurrent} onChange={e => gv.setOnlyCurrent(e.target.checked)} /> Current only</label>
-        {gv.hidden.length > 0 && <button className="tb" onClick={gv.showAll} title="Some branches are hidden from the graph">Show all ({gv.hidden.length} hidden)</button>}
-        <SearchBox path={path} query={query} setQuery={setQuery} onFound={setFound} onMode={setSearchAll} />
-        <button className="tb" onClick={() => setPalette(true)} title="Command palette (Ctrl+K)">⌘K</button>
+        <div className="toolbar-end">
+          {busy && <span className="busy">{busy}…</span>}
+          <label className="check vx-opt" title="Show only the current branch in the graph"><input type="checkbox" checked={gv.onlyCurrent} onChange={e => gv.setOnlyCurrent(e.target.checked)} /> Current only</label>
+          {gv.hidden.length > 0 && <button className="tb" onClick={gv.showAll} title="Some branches are hidden from the graph">Show all ({gv.hidden.length} hidden)</button>}
+          <SearchBox path={path} query={query} setQuery={setQuery} onFound={setFound} onMode={setSearchAll} />
+          <button className="tb" onClick={() => setPalette(true)} title="Command palette (Ctrl+K)">⌘K</button>
+        </div>
       </div>
 
       {info && info.state !== 'none' && (

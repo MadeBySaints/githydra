@@ -478,6 +478,8 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--gold2); }
 
 /* Toolbar: icon over label */
 .toolbar { gap: 2px; padding: 5px 10px; row-gap: 4px; }
+/* The search and filter controls wrap as one block instead of leaving the palette hint alone on a line. */
+.toolbar-end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .tool { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 46px; padding: 4px 6px 3px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--soft); font-size: 10.5px; font-weight: 600; }
 .tool:hover:not(:disabled) { background: var(--panel); border-color: var(--line); color: var(--text); }
 .tool:hover:not(:disabled) .tool-ico { color: var(--lane-1); filter: drop-shadow(0 0 5px color-mix(in srgb, var(--lane-1) 70%, transparent)); }
