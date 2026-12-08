@@ -103,11 +103,12 @@ textarea { width: 100%; resize: none; background: var(--bg); color: var(--text);
 .badge.remote { color: var(--cyan); }
 .badge.tag { color: var(--good); }
 .tab .x { margin-left: 4px; color: var(--faint); } .tab .x:hover { color: var(--bad); }
-/* Repo tabs: drag one onto another to reorder the workspace. */
-.topbar .tab[draggable] { cursor: grab; }
-.topbar .tab.dragging { opacity: .45; }
-.topbar .tab.drop-before { box-shadow: inset 3px 0 var(--gold); }
-.topbar .tab.drop-after { box-shadow: inset -3px 0 var(--gold); }
+/* Repo tabs: drag one onto another to reorder the workspace. The drag is mouse-driven (see
+   startTabDrag) because HTML5 drag events are swallowed by the WebView2 window's drop target. */
+.topbar .repo-tab { cursor: grab; user-select: none; }
+.topbar .repo-tab.dragging { opacity: .45; cursor: grabbing; }
+.topbar .repo-tab.drop-before { box-shadow: inset 3px 0 var(--gold); }
+.topbar .repo-tab.drop-after { box-shadow: inset -3px 0 var(--gold); }
 .empty { display: grid; place-content: center; justify-items: center; gap: 12px; height: 100%; color: var(--muted); }
 .empty.small { height: auto; padding: 24px; }
 .error { position: fixed; z-index: 10; bottom: 38px; left: 50%; transform: translateX(-50%); max-width: 70vw; padding: 10px 16px; border-radius: 10px; background: #3a1620; border: 1px solid var(--bad); color: #ffd5da; cursor: pointer; }

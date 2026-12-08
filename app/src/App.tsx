@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, inTauri } from './api'
 import { CloneDialog } from './CloneDialog'
 import { LaunchpadModal } from './Hosting'
@@ -34,6 +34,47 @@ function Shell() {
   const [active, setActive] = useState<string | null>(paths[0] ?? null)
   const [dragTab, setDragTab] = useState<number | null>(null)
   const [overTab, setOverTab] = useState<{ i: number; after: boolean } | null>(null)
+  const tabEls = useRef<(HTMLButtonElement | null)[]>([])
+  /** Set for one tick after a real drag, so releasing over a tab does not also switch to it. */
+  const moved = useRef(false)
+
+  /**
+   * Mouse-driven reorder. HTML5 drag and drop is unreliable inside WebView2 (the window is an OS
+   * drop target and shows a "not allowed" cursor), so the tab strip hit-tests the tab rects itself.
+   */
+  const startTabDrag = (e: React.MouseEvent, i: number) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest('.x')) return
+    const x0 = e.clientX
+    let dragging = false
+    const hit = (x: number, y: number) => {
+      for (let k = 0; k < tabEls.current.length; k++) {
+        const el = tabEls.current[k]
+        if (!el) continue
+        const r = el.getBoundingClientRect()
+        if (x >= r.left && x <= r.right && y >= r.top - 4 && y <= r.bottom + 4) return { i: k, after: x > r.left + r.width / 2 }
+      }
+      return null
+    }
+    const move = (m: MouseEvent) => {
+      if (!dragging && Math.abs(m.clientX - x0) < 4) return
+      if (!dragging) { dragging = true; setDragTab(i) }
+      setOverTab(hit(m.clientX, m.clientY))
+    }
+    const up = (m: MouseEvent) => {
+      window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up)
+      if (dragging) {
+        const h = hit(m.clientX, m.clientY)
+        if (h) {
+          const next = reorder(paths, i, dropIndex(i, h.i, h.after))
+          if (next !== paths) setPaths(() => next)
+        }
+        moved.current = true
+        window.setTimeout(() => { moved.current = false }, 0)
+      }
+      setDragTab(null); setOverTab(null)
+    }
+    window.addEventListener('mousemove', move); window.addEventListener('mouseup', up)
+  }
   const [clone, setClone] = useState(false)
   const [launchpad, setLaunchpad] = useState(false)
   const [integ, setInteg] = useState(false)
@@ -72,34 +113,13 @@ function Shell() {
         </select>
         <button className="tab" onClick={() => setShowWs(true)} title="Manage workspaces and bulk fetch/pull">Workspaces</button>
         {paths.map((p, i) => (
-          <button key={p} draggable
-            className={'tab' + (p === active ? ' active' : '')
+          <button key={p} ref={el => { tabEls.current[i] = el }}
+            className={'tab repo-tab' + (p === active ? ' active' : '')
               + (dragTab === i ? ' dragging' : '')
               + (dragTab !== null && overTab?.i === i ? (overTab.after ? ' drop-after' : ' drop-before') : '')}
-            onClick={() => setActive(p)} title={p}
-            onDragStart={e => {
-              setDragTab(i)
-              e.dataTransfer.setData('application/x-githydra-tab', String(i))
-              e.dataTransfer.setData('text/plain', tabName(p))
-              e.dataTransfer.effectAllowed = 'move'
-            }}
-            onDragOver={e => {
-              if (dragTab === null) return
-              e.preventDefault()
-              e.dataTransfer.dropEffect = 'move'
-              const r = e.currentTarget.getBoundingClientRect()
-              setOverTab({ i, after: e.clientX > r.left + r.width / 2 })
-            }}
-            onDragLeave={() => setOverTab(v => (v?.i === i ? null : v))}
-            onDrop={e => {
-              if (dragTab === null) return
-              e.preventDefault()
-              const next = reorder(paths, dragTab, dropIndex(dragTab, i, overTab?.i === i && overTab.after))
-              if (next !== paths) setPaths(() => next)
-              setDragTab(null); setOverTab(null)
-            }}
-            onDragEnd={() => { setDragTab(null); setOverTab(null) }}>
-            {tabName(p)}<span className="x" draggable={false} onClick={ev => { ev.stopPropagation(); close(p) }}>×</span>
+            onClick={() => { if (moved.current) return; setActive(p) }} title={p}
+            onMouseDown={e => startTabDrag(e, i)}>
+            {tabName(p)}<span className="x" onClick={ev => { ev.stopPropagation(); close(p) }}>×</span>
           </button>
         ))}
         <button className="tab" onClick={openFolder} title="Open a repository">＋ Open</button>
