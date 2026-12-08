@@ -45,7 +45,7 @@ function WipRow({ wip, gw, h }: { wip: Wip; gw: number; h: number }) {
   return (
     <div className="commit-row wip" style={lane(wip.lane)} onClick={wip.onClick} title="Show the changes">
       <span />
-      {gw > 0 ? <WipCell lane={wip.lane} linked={wip.linked} width={gw} height={h} /> : <span />}
+      {gw > 0 && <WipCell lane={wip.lane} linked={wip.linked} width={gw} height={h} />}
       <span className="msg">Uncommitted changes · {parts.join(', ')}</span><span className="author" /><span className="stat-cell" /><span className="sha" /><span className="when">now</span>
     </div>
   )
@@ -107,7 +107,7 @@ export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeed
       {rows.slice(start, end).map(r => (
         <div key={r.id} style={lane(r.lane)} className={'commit-row' + (r.to_parents.length > 1 ? ' merge' : '') + ((picked?.length ? picked.includes(r.id) : r.id === selected) ? ' selected' : '')} onMouseDown={e => { if (e.shiftKey) e.preventDefault() }} onClick={e => onSelect(r.id, e)} onContextMenu={e => onMenu(e, r)} {...dragRow?.(r)}>
           <RefLabels refs={r.refs} dropRef={dropRef} />
-          {gw > 0 ? <GraphCell row={r} width={gw} height={h} /> : <span />}
+          {gw > 0 && <GraphCell row={r} width={gw} height={h} />}
           <span className="msg" title={r.body ? `${r.summary}\n\n${r.body}` : r.summary}>{r.summary}<IssueChips text={r.summary} />{r.body && <span className="msg-body">{r.body}</span>}</span>
           <span className="author"><Avatar name={r.author} />{r.author}</span>
           <StatCell s={stats.get(r.id)} />

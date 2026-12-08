@@ -36,6 +36,8 @@ import { CiBadge, HostingModal } from './Hosting'
 import { hx } from './api_hosting'
 import { openInDefaultEditor } from './api_editors'
 import { IssueChips, TrackerIssuesModal } from './TrackerIssues'
+import { clampCol, layoutGraph, DEFAULT_COLS, type GraphField } from './graphcols'
+import type { Settings } from './Settings'
 
 type Center =
   | { kind: 'graph' }
@@ -45,7 +47,16 @@ type Center =
   | { kind: 'history'; file: string; entries: HistoryEntry[] }
   | { kind: 'compare'; a: CompareSide; b: CompareSide }
 
-export function RepoView({ path }: { path: string }) {
+/** Drag handle on a graph column header: drag to resize, double-click to reset that column. */
+function ColGrip({ k, onStart, onReset }: { k: GraphField; onStart: (e: React.MouseEvent, k: GraphField) => void; onReset: (k: GraphField) => void }) {
+  return (
+    <i className="gcol-grip" title="Drag to resize · double-click to reset"
+      onMouseDown={e => onStart(e, k)}
+      onDoubleClick={e => { e.stopPropagation(); onReset(k) }} />
+  )
+}
+
+export function RepoView({ path, st, upd }: { path: string; st: Settings; upd: (p: Partial<Settings>) => void }) {
   const { ask, confirm, menu, toast } = useUi()
   const [info, setInfo] = useState<RepoInfo | null>(null)
   const [rows, setRows] = useState<CommitRow[]>([])
@@ -84,6 +95,31 @@ export function RepoView({ path }: { path: string }) {
   const loading = useRef(false)
   const rowsLen = useRef(0); rowsLen.current = rows.length
   const [mp, setMp] = useState<{ source: string; target: string; kind: 'merge' | 'rebase' } | null>(null)
+
+  // Graph columns: the header and every row share one grid template, measured against the panel width.
+  const graphRef = useRef<HTMLElement>(null)
+  const [panelW, setPanelW] = useState(0)
+  const [dragCol, setDragCol] = useState<{ key: GraphField; w: number } | null>(null)
+  const colsRef = useRef(st.graphCols); colsRef.current = st.graphCols
+  useEffect(() => {
+    const el = graphRef.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setPanelW(el.clientWidth))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const startResize = (e: React.MouseEvent, key: GraphField) => {
+    e.preventDefault(); e.stopPropagation()
+    const x0 = e.clientX, w0 = st.graphCols[key]
+    setDragCol({ key, w: w0 })
+    const move = (m: MouseEvent) => setDragCol({ key, w: clampCol(key, w0 + m.clientX - x0) })
+    const up = (m: MouseEvent) => {
+      window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up)
+      setDragCol(null)
+      upd({ graphCols: { ...colsRef.current, [key]: clampCol(key, w0 + m.clientX - x0) } })
+    }
+    window.addEventListener('mousemove', move); window.addEventListener('mouseup', up)
+  }
 
 
   const refresh = useCallback(async () => {
@@ -324,6 +360,9 @@ export function RepoView({ path }: { path: string }) {
   const q = searchAll ? '' : query.trim().toLowerCase()
   const shown = useMemo(() => found ? found.rows : !q ? rows : rows.filter(r => r.summary.toLowerCase().includes(q) || r.author.toLowerCase().includes(q) || r.id.startsWith(q) || r.refs.some(x => x.name.toLowerCase().includes(q))), [rows, q, found])
   const gw = q || found ? 0 : graphWidth(rows)
+  const cols = dragCol ? { ...st.graphCols, [dragCol.key]: dragCol.w } : st.graphCols
+  const gl = layoutGraph(cols, st.graphFields, gw, panelW)
+  const resetCol = (k: GraphField) => upd({ graphCols: { ...st.graphCols, [k]: DEFAULT_COLS[k] } })
 
   const paletteItems: PaletteItem[] = useMemo(() => [
     { label: 'Fetch', run: () => act('Fetch', () => api.fetch(path), true) },
@@ -431,7 +470,7 @@ export function RepoView({ path }: { path: string }) {
           </div>
         </Sidebar>
 
-        <section className="graph">
+        <section className={'graph' + gl.hidden.map(h => ' hide-' + h).join('')} ref={graphRef} style={{ '--gcols': gl.template } as React.CSSProperties}>
           {center.kind === 'diff' && <DiffView title={center.title} text={center.text} mode={center.mode} onClose={() => setCenter({ kind: 'graph' })}
             onApply={center.mode === 'commit' ? undefined : applyPatch}
             repo={path} file={center.file} sha={center.sha} onChanged={refresh}
@@ -446,7 +485,15 @@ export function RepoView({ path }: { path: string }) {
           {center.kind === 'compare' && <CompareView key={center.a.rev + center.b.rev} path={path} a={center.a} b={center.b} onSelect={selectCommit} onClose={() => setCenter({ kind: 'graph' })} />}
           {center.kind === 'graph' && <>
             {found && <div className="found-bar">{found.label}<button className="link" onClick={() => { setFound(null); setQuery('') }}>Clear</button></div>}
-            <div className="graph-head"><span>Branch / Tag</span><span style={{ width: gw }}>{gw > 0 && 'Graph'}</span><span>Message</span><span className="author">Author</span><span className="stat-cell">Changes</span><span className="sha">SHA</span><span className="when">When</span></div>
+            <div className="graph-head">
+              <span>Branch / Tag<ColGrip k="refs" onStart={startResize} onReset={resetCol} /></span>
+              {gw > 0 && <span>Graph</span>}
+              <span>Message</span>
+              <span className="author">Author<ColGrip k="author" onStart={startResize} onReset={resetCol} /></span>
+              <span className="stat-cell">Changes<ColGrip k="stat" onStart={startResize} onReset={resetCol} /></span>
+              <span className="sha">SHA<ColGrip k="sha" onStart={startResize} onReset={resetCol} /></span>
+              <span className="when">When<ColGrip k="when" onStart={startResize} onReset={resetCol} /></span>
+            </div>
             <GraphList reveal={reveal} loadStats={loadStats} rows={shown} gw={gw} selected={selected} picked={picked} onMenu={commitMenu} onNeedMore={loadMore}
               onSelect={(id, e) => {
                 const next = nextPick(shown.map(r => r.id), picked, selected, id, e.ctrlKey || e.metaKey, e.shiftKey)

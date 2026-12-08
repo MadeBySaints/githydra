@@ -2,6 +2,10 @@ import { useEffect, useState } from 'react'
 import { check, type Update } from '@tauri-apps/plugin-updater'
 import { relaunch } from '@tauri-apps/plugin-process'
 import { Modal, useUi } from './ui'
+import {
+  ALWAYS_ON, DEFAULT_COLS, DEFAULT_FIELDS, GRAPH_COL_DEFS, sanitizeCols, sanitizeFields,
+  type GraphCols, type GraphFields,
+} from './graphcols'
 import './themes.css'
 
 export const THEMES = [
@@ -9,13 +13,30 @@ export const THEMES = [
   ['midnight', 'Midnight blue'], ['forest', 'Forest'], ['solarized', 'Solarized dark'],
 ] as const
 
-export type Settings = { theme: string; fontSize: number; density: 'compact' | 'normal' | 'roomy'; sideW: number; detailW: number; sideOpen: boolean; detailOpen: boolean; autoFetchMin: number }
-export const DEFAULTS: Settings = { theme: 'dark', fontSize: 14, density: 'normal', sideW: 252, detailW: 340, sideOpen: true, detailOpen: true, autoFetchMin: 0 }
+export type Settings = {
+  theme: string; fontSize: number; density: 'compact' | 'normal' | 'roomy'
+  sideW: number; detailW: number; sideOpen: boolean; detailOpen: boolean; autoFetchMin: number
+  /** Widths of the graph columns, in px. */
+  graphCols: GraphCols
+  /** Which optional graph fields are drawn. */
+  graphFields: GraphFields
+}
+export const DEFAULTS: Settings = {
+  theme: 'dark', fontSize: 14, density: 'normal', sideW: 252, detailW: 340, sideOpen: true, detailOpen: true, autoFetchMin: 0,
+  graphCols: { ...DEFAULT_COLS }, graphFields: { ...DEFAULT_FIELDS },
+}
 const KEY = 'githydra.settings'
 const ROW = { compact: 30, normal: 40, roomy: 50 }
 
 export function loadSettings(): Settings {
-  try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') } } catch { return DEFAULTS }
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) || '{}')
+    return {
+      ...DEFAULTS, ...raw,
+      graphCols: sanitizeCols(raw?.graphCols),
+      graphFields: sanitizeFields(raw?.graphFields),
+    }
+  } catch { return { ...DEFAULTS, graphCols: { ...DEFAULT_COLS }, graphFields: { ...DEFAULT_FIELDS } } }
 }
 export function applySettings(s: Settings) {
   const r = document.documentElement
@@ -94,6 +115,20 @@ export function SettingsDialog({ s, upd, u, onClose }: { s: Settings; upd: (p: P
         <select value={s.density} onChange={e => upd({ density: e.target.value as Settings['density'] })}>
           <option value="compact">Compact</option><option value="normal">Normal</option><option value="roomy">Roomy</option>
         </select>
+        <label>Graph fields</label>
+        <div>
+          <div className="st-checks">
+            {GRAPH_COL_DEFS.map(d => (
+              <label key={d.key} className="st-check">
+                <input type="checkbox" checked={s.graphFields[d.key]} disabled={ALWAYS_ON.includes(d.key)}
+                  onChange={e => upd({ graphFields: { ...s.graphFields, [d.key]: e.target.checked } })} />
+                {d.label}
+              </label>
+            ))}
+          </div>
+          <div className="faint">Drag the right edge of a column header to resize it, double-click the edge to reset it. Branch / Tag always stays, and a narrow window still hides Author, Changes and SHA so the message keeps its room.</div>
+          <button className="link" onClick={() => upd({ graphCols: { ...DEFAULT_COLS }, graphFields: { ...DEFAULT_FIELDS } })}>Reset graph columns and fields</button>
+        </div>
         <label>Auto-fetch</label>
         <div>
           <select value={s.autoFetchMin} onChange={e => upd({ autoFetchMin: +e.target.value })}>

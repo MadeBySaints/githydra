@@ -69,7 +69,7 @@ h1, h2, h3 { font-family: var(--font-display); letter-spacing: .02em; margin: 0;
 
 /* Graph */
 .graph { overflow: auto; background: var(--bg); }
-.graph-head, .commit-row { display: grid; grid-template-columns: 200px auto 1fr 140px 90px; column-gap: 8px; align-items: center; padding: 0 16px; }
+.graph-head, .commit-row { display: grid; grid-template-columns: var(--gcols, 200px auto minmax(160px, 1fr) 140px 88px 62px 70px); column-gap: 8px; align-items: center; padding: 0 16px; }
 .graph-head { position: sticky; top: 0; z-index: 2; height: 30px; background: var(--bg2); border-bottom: 1px solid var(--line); color: var(--faint); font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
 .commit-row { content-visibility: auto; contain-intrinsic-size: auto 40px; height: 40px; border-bottom: 1px solid rgba(52,46,74,.4); cursor: pointer; }
 .commit-row:hover { background: var(--bg2); }
@@ -103,6 +103,11 @@ textarea { width: 100%; resize: none; background: var(--bg); color: var(--text);
 .badge.remote { color: var(--cyan); }
 .badge.tag { color: var(--good); }
 .tab .x { margin-left: 4px; color: var(--faint); } .tab .x:hover { color: var(--bad); }
+/* Repo tabs: drag one onto another to reorder the workspace. */
+.topbar .tab[draggable] { cursor: grab; }
+.topbar .tab.dragging { opacity: .45; }
+.topbar .tab.drop-before { box-shadow: inset 3px 0 var(--gold); }
+.topbar .tab.drop-after { box-shadow: inset -3px 0 var(--gold); }
 .empty { display: grid; place-content: center; justify-items: center; gap: 12px; height: 100%; color: var(--muted); }
 .empty.small { height: auto; padding: 24px; }
 .error { position: fixed; z-index: 10; bottom: 38px; left: 50%; transform: translateX(-50%); max-width: 70vw; padding: 10px 16px; border-radius: 10px; background: #3a1620; border: 1px solid var(--bad); color: #ffd5da; cursor: pointer; }
@@ -364,20 +369,30 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--gold2); }
 .commit-row.wip .msg { border-left-style: dashed; }
 
 .icon { flex: none; }
-/* Branch and tag pills, tinted with their lane colour */
-.ref-cell { display: flex; align-items: center; gap: 4px; min-width: 0; align-self: stretch; }
-.ref-pill { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; height: 22px; padding: 0 8px; border-radius: 6px; font-size: 11.5px; font-weight: 700; color: var(--text); background: color-mix(in srgb, var(--lc) 24%, var(--bg)); border: 1px solid color-mix(in srgb, var(--lc) 70%, transparent); }
+/* Branch and tag pills, tinted with their lane colour. Never taller than the row, never wrapped. */
+.ref-cell { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; min-width: 0; align-self: stretch; }
+.ref-pill { display: inline-flex; align-items: center; gap: 5px; flex: 0 1 auto; min-width: 0; max-width: 100%; height: clamp(18px, calc(var(--row-h, 40px) - 18px), 24px); max-height: calc(var(--row-h, 40px) - 8px); padding: 0 8px; border-radius: 6px; font-size: 11.5px; font-weight: 700; line-height: 1; white-space: nowrap; overflow: hidden; color: var(--text); background: color-mix(in srgb, var(--lc) 24%, var(--bg)); border: 1px solid color-mix(in srgb, var(--lc) 70%, transparent); }
+.ref-pill .icon { flex: none; }
 .ref-pill.head { background: color-mix(in srgb, var(--lc) 52%, var(--bg)); border-color: var(--lc); box-shadow: 0 0 10px color-mix(in srgb, var(--lc) 55%, transparent); }
 .ref-pill.tag { border-style: dashed; }
-.ref-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ref-more { position: relative; flex: none; padding: 0 5px; line-height: 20px; border-radius: 6px; font-size: 11px; font-weight: 800; color: var(--text); background: var(--panel3); cursor: default; }
-.ref-pop { display: none; position: absolute; top: 100%; left: 0; z-index: 6; flex-direction: column; gap: 4px; padding: 6px; min-width: max-content; background: var(--panel2); border: 1px solid var(--line2); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
-.ref-more:hover .ref-pop { display: flex; }
+.ref-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ref-more { position: relative; flex: none; padding: 0 5px; line-height: 20px; border-radius: 6px; font-size: 11px; font-weight: 800; color: var(--text); background: var(--panel3); cursor: pointer; }
+/* Portalled to the body, so the scrolling graph cannot clip it. */
+.ref-pop { display: flex; flex-direction: column; gap: 4px; position: fixed; z-index: 60; padding: 6px; min-width: max-content; max-width: 340px; background: var(--panel2); border: 1px solid var(--line2); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+.ref-pop .ref-pill { max-width: 320px; }
 .ref-line { flex: 1; min-width: 0; height: 1.5px; margin-right: -8px; background: var(--lc); opacity: .55; }
 
-/* Graph columns. Less important ones drop out as the panel narrows. */
-.graph { container: graph / inline-size; }
-.graph-head, .commit-row:not(.hist) { grid-template-columns: 210px auto minmax(160px, 1fr) 140px 88px 62px 70px; }
+/* Graph columns. Widths, and which fields fit, come from graphcols.ts as --gcols. */
+.graph.hide-author .graph-head .author, .graph.hide-author .commit-row:not(.hist) .author,
+.graph.hide-stat .graph-head .stat-cell, .graph.hide-stat .commit-row:not(.hist) .stat-cell,
+.graph.hide-sha .graph-head .sha, .graph.hide-sha .commit-row:not(.hist) .sha,
+.graph.hide-when .graph-head .when, .graph.hide-when .commit-row:not(.hist) .when { display: none; }
+.graph-head > span { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.graph-head { user-select: none; }
+.gcol-grip { position: absolute; right: -7px; top: -6px; bottom: -6px; width: 12px; cursor: col-resize; z-index: 3; }
+.gcol-grip::after { content: ''; position: absolute; left: 5px; top: 7px; bottom: 6px; width: 2px; border-radius: 2px; background: var(--line2); opacity: 0; }
+.graph-head > span:hover .gcol-grip::after, .gcol-grip:hover::after { opacity: .85; }
+.gcol-grip:hover::after { background: var(--gold); }
 .msg-body { margin-left: 10px; color: var(--faint); font-size: 12px; }
 .sha { color: var(--faint); font-size: 11.5px; }
 .stat-cell { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); }
@@ -386,15 +401,6 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--gold2); }
 .stat-bar i { display: block; height: 7px; border-radius: 2px; }
 .stat-bar .p { background: var(--lane-3); box-shadow: 0 0 5px var(--lane-3); }
 .stat-bar .n { background: var(--lane-0); box-shadow: 0 0 5px var(--lane-0); }
-@container graph (max-width: 940px) {
-  /* the graph nodes already show who wrote each commit */
-  .graph-head, .commit-row:not(.hist) { grid-template-columns: 170px auto minmax(140px, 1fr) 80px 64px; }
-  .commit-row:not(.hist) .sha, .graph-head .sha, .commit-row:not(.hist) .author, .graph-head .author { display: none; }
-}
-@container graph (max-width: 640px) {
-  .graph-head, .commit-row:not(.hist) { grid-template-columns: 130px auto minmax(100px, 1fr) 60px; }
-  .commit-row:not(.hist) .stat-cell, .graph-head .stat-cell { display: none; }
-}
 
 /* Sidebar tree */
 .side { font-size: 13px; }

@@ -7,6 +7,7 @@ import { RepoView } from './RepoView'
 import { UiProvider, useUi } from './ui'
 import { Handle, SettingsDialog, UpdateBanner, useSettings, useUpdater } from './Settings'
 import { WorkspaceDialog, loadWs, saveWs, type WsStore } from './Workspaces'
+import { dropIndex, reorder } from './tabbar'
 
 const LS_KEY = 'githydra.repos'
 const loadPaths = (): string[] => { try { return JSON.parse(localStorage.getItem(LS_KEY) || '[]') } catch { return [] } }
@@ -31,6 +32,8 @@ function Shell() {
   const paths = curWs.repos
   const setPaths = (f: (p: string[]) => string[]) => setWs(prev => ({ ...prev, list: prev.list.map(w => w.name === curWs.name ? { ...w, repos: f(w.repos) } : w) }))
   const [active, setActive] = useState<string | null>(paths[0] ?? null)
+  const [dragTab, setDragTab] = useState<number | null>(null)
+  const [overTab, setOverTab] = useState<{ i: number; after: boolean } | null>(null)
   const [clone, setClone] = useState(false)
   const [launchpad, setLaunchpad] = useState(false)
   const [integ, setInteg] = useState(false)
@@ -68,9 +71,35 @@ function Shell() {
           {ws.list.map(w => <option key={w.name}>{w.name}</option>)}
         </select>
         <button className="tab" onClick={() => setShowWs(true)} title="Manage workspaces and bulk fetch/pull">Workspaces</button>
-        {paths.map(p => (
-          <button key={p} className={'tab' + (p === active ? ' active' : '')} onClick={() => setActive(p)} title={p}>
-            {tabName(p)}<span className="x" onClick={ev => { ev.stopPropagation(); close(p) }}>×</span>
+        {paths.map((p, i) => (
+          <button key={p} draggable
+            className={'tab' + (p === active ? ' active' : '')
+              + (dragTab === i ? ' dragging' : '')
+              + (dragTab !== null && overTab?.i === i ? (overTab.after ? ' drop-after' : ' drop-before') : '')}
+            onClick={() => setActive(p)} title={p}
+            onDragStart={e => {
+              setDragTab(i)
+              e.dataTransfer.setData('application/x-githydra-tab', String(i))
+              e.dataTransfer.setData('text/plain', tabName(p))
+              e.dataTransfer.effectAllowed = 'move'
+            }}
+            onDragOver={e => {
+              if (dragTab === null) return
+              e.preventDefault()
+              e.dataTransfer.dropEffect = 'move'
+              const r = e.currentTarget.getBoundingClientRect()
+              setOverTab({ i, after: e.clientX > r.left + r.width / 2 })
+            }}
+            onDragLeave={() => setOverTab(v => (v?.i === i ? null : v))}
+            onDrop={e => {
+              if (dragTab === null) return
+              e.preventDefault()
+              const next = reorder(paths, dragTab, dropIndex(dragTab, i, overTab?.i === i && overTab.after))
+              if (next !== paths) setPaths(() => next)
+              setDragTab(null); setOverTab(null)
+            }}
+            onDragEnd={() => { setDragTab(null); setOverTab(null) }}>
+            {tabName(p)}<span className="x" draggable={false} onClick={ev => { ev.stopPropagation(); close(p) }}>×</span>
           </button>
         ))}
         <button className="tab" onClick={openFolder} title="Open a repository">＋ Open</button>
@@ -84,7 +113,7 @@ function Shell() {
       </header>
       <UpdateBanner u={updater} />
       {active
-        ? <RepoView key={active} path={active} />
+        ? <RepoView key={active} path={active} st={st} upd={upd} />
         : <div className="empty">
             <h2>Open a repository to begin</h2>
             <div style={{ display: 'flex', gap: 10 }}>
