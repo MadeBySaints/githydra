@@ -518,3 +518,21 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--gold2); }
 .crumb-sep { color: var(--faint); }
 .toolbar .search { width: 210px; }
 .toolbar .search-box select { max-width: 110px; }
+
+/* View tabs. The strip is the first thing in the scroll area and stays pinned; the column
+   header pins itself directly under it, so both are always readable no matter how far down
+   the history you are. */
+.view-tabs { position: sticky; top: 0; z-index: 4; display: flex; gap: 2px; align-items: stretch; height: 32px; padding: 0 10px; background: var(--bg2); border-bottom: 1px solid var(--line); user-select: none; }
+.vt { position: relative; display: flex; align-items: center; gap: 6px; padding: 0 11px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; font-weight: 650; cursor: pointer; }
+.vt:hover { color: var(--text); }
+.vt.on { color: var(--text); }
+/* The underline is the same lane pink as the graph, so the strip reads as part of it. */
+.vt.on::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--lane-0); box-shadow: 0 0 9px var(--lane-0); }
+.vt .n { font-size: 10px; font-weight: 800; color: var(--faint); }
+.graph-head { top: 32px; }
+
+/* Day headers in the Days view: a hairline band, the day, and how much happened. */
+.day-head { display: flex; align-items: center; gap: 10px; height: 26px; padding: 0 16px; background: linear-gradient(90deg, color-mix(in srgb, var(--violet) 8%, var(--bg)), var(--bg) 55%); border-bottom: 1px solid var(--line); color: var(--soft); font-size: 10.5px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; }
+.day-head .bar { flex: 0 1 200px; height: 4px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--violet) 15%, transparent); }
+.day-head .bar u { display: block; height: 100%; border-radius: 3px; text-decoration: none; background: var(--violet); box-shadow: 0 0 8px color-mix(in srgb, var(--violet) 75%, transparent); }
+.day-head .n { margin-left: auto; font-size: 10px; letter-spacing: .06em; color: var(--faint); }

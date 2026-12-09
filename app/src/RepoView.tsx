@@ -3,6 +3,8 @@ import { ago, api, type BlameLine, type CommitDetail, type CommitRow, type FileC
 import { ConflictView } from './Conflict'
 import { DiffView, type DiffMode } from './Diff'
 import { dragProps, dropMenuItems, dropProps, GraphList, graphWidth, PAGE_SIZE, useGraphView, wipPlace, type DragPayload, type DropTarget } from './Graph'
+import { DaysList } from './DaysView'
+import { useView, ViewTabs } from './Views'
 import { vx } from './api_viewx'
 import { rm, splitRemoteRef, type Remote } from './api_remotes'
 import { RemotesDialog } from './Remotes'
@@ -91,6 +93,7 @@ export function RepoView({ path, st, upd }: { path: string; st: Settings; upd: (
   const [tools, setTools] = useState<ToolTab | null>(null)
   const redo = useRef<string[]>([])
   const gv = useGraphView(path)
+  const [view, setView] = useView(path)
   const [hasMore, setHasMore] = useState(false)
   const loading = useRef(false)
   const rowsLen = useRef(0); rowsLen.current = rows.length
@@ -360,6 +363,8 @@ export function RepoView({ path, st, upd }: { path: string; st: Settings; upd: (
   const q = searchAll ? '' : query.trim().toLowerCase()
   const shown = useMemo(() => found ? found.rows : !q ? rows : rows.filter(r => r.summary.toLowerCase().includes(q) || r.author.toLowerCase().includes(q) || r.id.startsWith(q) || r.refs.some(x => x.name.toLowerCase().includes(q))), [rows, q, found])
   const gw = q || found ? 0 : graphWidth(rows)
+  // Days is the same list regrouped; Lanes stays the default. Both take the same props.
+  const List = view === 'days' ? DaysList : GraphList
   const cols = dragCol ? { ...st.graphCols, [dragCol.key]: dragCol.w } : st.graphCols
   const gl = layoutGraph(cols, st.graphFields, gw, panelW)
   const resetCol = (k: GraphField) => upd({ graphCols: { ...st.graphCols, [k]: DEFAULT_COLS[k] } })
@@ -486,6 +491,7 @@ export function RepoView({ path, st, upd }: { path: string; st: Settings; upd: (
           {center.kind === 'compare' && <CompareView key={center.a.rev + center.b.rev} path={path} a={center.a} b={center.b} onSelect={selectCommit} onClose={() => setCenter({ kind: 'graph' })} />}
           {center.kind === 'graph' && <>
             {found && <div className="found-bar">{found.label}<button className="link" onClick={() => { setFound(null); setQuery('') }}>Clear</button></div>}
+            <ViewTabs view={view} onPick={setView} />
             <div className="graph-head">
               <span>Branch / Tag<ColGrip k="refs" onStart={startResize} onReset={resetCol} /></span>
               {gw > 0 && <span>Graph</span>}
@@ -495,7 +501,7 @@ export function RepoView({ path, st, upd }: { path: string; st: Settings; upd: (
               <span className="sha">SHA<ColGrip k="sha" onStart={startResize} onReset={resetCol} /></span>
               <span className="when">When<ColGrip k="when" onStart={startResize} onReset={resetCol} /></span>
             </div>
-            <GraphList reveal={reveal} loadStats={loadStats} rows={shown} gw={gw} selected={selected} picked={picked} onMenu={commitMenu} onNeedMore={loadMore} span={st.branchSpan}
+            <List reveal={reveal} loadStats={loadStats} rows={shown} gw={gw} selected={selected} picked={picked} onMenu={commitMenu} onNeedMore={loadMore} span={st.branchSpan}
               onSelect={(id, e) => {
                 const next = nextPick(shown.map(r => r.id), picked, selected, id, e.ctrlKey || e.metaKey, e.shiftKey)
                 setPicked(next)
