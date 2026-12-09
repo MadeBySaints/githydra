@@ -9,6 +9,7 @@ export type ViewKind = 'lanes' | 'days' | 'map' | 'people'
 export const VIEWS: { id: ViewKind; label: string; hint: string }[] = [
   { id: 'lanes', label: 'Lanes', hint: 'One lane per line of work, with the merging and branching drawn as it happens' },
   { id: 'days', label: 'Days', hint: 'The same lanes, split into days, so a quiet week and a heavy afternoon look different' },
+  { id: 'map', label: 'Map', hint: 'Commits pulled into clusters by their parents: a map of the history rather than a list' },
   { id: 'people', label: 'People', hint: 'One lane per author, so you can see who handed work to whom' },
 ]
 

@@ -5,6 +5,7 @@ import { DiffView, type DiffMode } from './Diff'
 import { dragProps, dropMenuItems, dropProps, GraphList, graphWidth, PAGE_SIZE, useGraphView, wipPlace, type DragPayload, type DropTarget } from './Graph'
 import { DaysList } from './DaysView'
 import { useView, ViewTabs } from './Views'
+import { MapView } from './MapView'
 import { peopleLanes, peopleNote } from './people'
 import { vx } from './api_viewx'
 import { rm, splitRemoteRef, type Remote } from './api_remotes'
@@ -481,7 +482,7 @@ export function RepoView({ path, st, upd }: { path: string; st: Settings; upd: (
           </div>
         </Sidebar>
 
-        <section className={'graph' + gl.hidden.map(h => ' hide-' + h).join('')} ref={graphRef} style={{ '--gcols': gl.template } as React.CSSProperties}>
+        <section className={'graph' + (view === 'map' ? ' map' : '') + gl.hidden.map(h => ' hide-' + h).join('')} ref={graphRef} style={{ '--gcols': gl.template } as React.CSSProperties}>
           {center.kind === 'diff' && <DiffView title={center.title} text={center.text} mode={center.mode} onClose={() => setCenter({ kind: 'graph' })}
             onApply={center.mode === 'commit' ? undefined : applyPatch}
             repo={path} file={center.file} sha={center.sha} onChanged={refresh}
@@ -497,25 +498,37 @@ export function RepoView({ path, st, upd }: { path: string; st: Settings; upd: (
           {center.kind === 'graph' && <>
             {found && <div className="found-bar">{found.label}<button className="link" onClick={() => { setFound(null); setQuery('') }}>Clear</button></div>}
             <ViewTabs view={view} onPick={setView} note={people ? (peopleNote(people) || `${people.authors.length} lane${people.authors.length === 1 ? '' : 's'}, one per author`) : undefined} />
-            <div className="graph-head">
-              <span>Branch / Tag<ColGrip k="refs" onStart={startResize} onReset={resetCol} /></span>
-              {listGw > 0 && <span>Graph</span>}
-              <span>Message</span>
-              <span className="author">Author<ColGrip k="author" onStart={startResize} onReset={resetCol} /></span>
-              <span className="stat-cell">Changes<ColGrip k="stat" onStart={startResize} onReset={resetCol} /></span>
-              <span className="sha">SHA<ColGrip k="sha" onStart={startResize} onReset={resetCol} /></span>
-              <span className="when">When<ColGrip k="when" onStart={startResize} onReset={resetCol} /></span>
-            </div>
-            <List reveal={reveal} loadStats={loadStats} rows={listRows} gw={listGw} selected={selected} picked={picked} onMenu={commitMenu} onNeedMore={loadMore} span={st.branchSpan} corners={corners}
-              onSelect={(id, e) => {
-                const next = nextPick(shown.map(r => r.id), picked, selected, id, e.ctrlKey || e.metaKey, e.shiftKey)
-                setPicked(next)
-                if (!e.shiftKey && !e.ctrlKey && !e.metaKey) selectCommit(id)
-              }}
-              wip={!q && !found && files.length ? { total: files.length, staged: staged.length, conflicts: conflicts.length, ...wipPlace(rows), onClick: () => setTab('changes') } : null}
-              dragRow={r => dragProps({ type: 'commit', id: r.id, short: r.short })}
-              dropRef={x => dropProps({ name: x.name, remote: x.kind === 'remote' }, onDrop)} />
-            {shown.length === 0 && info && <div className="empty small">{q || found ? 'No commits match.' : 'No commits yet.'}</div>}
+            {view === 'map'
+              ? <MapView rows={shown} limit={st.mapNodes} selected={selected}
+                  onOpen={id => {
+                    // Scroll the Lanes list to the commit as well as selecting it: a map node can
+                    // be far down the history, and landing on Lanes with nothing visible selected
+                    // reads as a failed click.
+                    setReveal(v => ({ id, n: (v?.n ?? 0) + 1 }))
+                    selectCommit(id)
+                    setView('lanes')
+                  }} />
+              : <>
+                <div className="graph-head">
+                  <span>Branch / Tag<ColGrip k="refs" onStart={startResize} onReset={resetCol} /></span>
+                  {listGw > 0 && <span>Graph</span>}
+                  <span>Message</span>
+                  <span className="author">Author<ColGrip k="author" onStart={startResize} onReset={resetCol} /></span>
+                  <span className="stat-cell">Changes<ColGrip k="stat" onStart={startResize} onReset={resetCol} /></span>
+                  <span className="sha">SHA<ColGrip k="sha" onStart={startResize} onReset={resetCol} /></span>
+                  <span className="when">When<ColGrip k="when" onStart={startResize} onReset={resetCol} /></span>
+                </div>
+                <List reveal={reveal} loadStats={loadStats} rows={listRows} gw={listGw} selected={selected} picked={picked} onMenu={commitMenu} onNeedMore={loadMore} span={st.branchSpan} corners={corners}
+                  onSelect={(id, e) => {
+                    const next = nextPick(shown.map(r => r.id), picked, selected, id, e.ctrlKey || e.metaKey, e.shiftKey)
+                    setPicked(next)
+                    if (!e.shiftKey && !e.ctrlKey && !e.metaKey) selectCommit(id)
+                  }}
+                  wip={!q && !found && files.length ? { total: files.length, staged: staged.length, conflicts: conflicts.length, ...wipPlace(rows), onClick: () => setTab('changes') } : null}
+                  dragRow={r => dragProps({ type: 'commit', id: r.id, short: r.short })}
+                  dropRef={x => dropProps({ name: x.name, remote: x.kind === 'remote' }, onDrop)} />
+                {shown.length === 0 && info && <div className="empty small">{q || found ? 'No commits match.' : 'No commits yet.'}</div>}
+              </>}
           </>}
         </section>
 

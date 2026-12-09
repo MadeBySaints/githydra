@@ -7,6 +7,7 @@ import {
   type GraphCols, type GraphFields,
 } from './graphcols'
 import { spanLabel } from './graphspan'
+import { MAP_LIMIT_DEFAULT, MAP_LIMITS } from './map'
 import './themes.css'
 
 export const THEMES = [
@@ -23,14 +24,20 @@ export type Settings = {
   graphFields: GraphFields
   /** How many rows a wide branch may borrow. Reach is twice this, in lanes. */
   branchSpan: 1 | 2 | 3
+  /** How many commits the Map view may draw. */
+  mapNodes: number
 }
 export const DEFAULTS: Settings = {
   theme: 'dark', fontSize: 14, density: 'normal', sideW: 252, detailW: 340, sideOpen: true, detailOpen: true, autoFetchMin: 0,
-  graphCols: { ...DEFAULT_COLS }, graphFields: { ...DEFAULT_FIELDS }, branchSpan: 2,
+  graphCols: { ...DEFAULT_COLS }, graphFields: { ...DEFAULT_FIELDS }, branchSpan: 2, mapNodes: MAP_LIMIT_DEFAULT,
 }
 const KEY = 'githydra.settings'
 const ROW = { compact: 30, normal: 40, roomy: 50 }
 const asSpan = (n: unknown): 1 | 2 | 3 => (n === 1 ? 1 : n === 3 ? 3 : 2)
+const asMapNodes = (n: unknown): number => {
+  const v = Math.round(Number(n))
+  return (MAP_LIMITS as readonly number[]).includes(v) ? v : MAP_LIMIT_DEFAULT
+}
 
 export function loadSettings(): Settings {
   try {
@@ -40,6 +47,7 @@ export function loadSettings(): Settings {
       graphCols: sanitizeCols(raw?.graphCols),
       graphFields: sanitizeFields(raw?.graphFields),
       branchSpan: asSpan(raw?.branchSpan),
+      mapNodes: asMapNodes(raw?.mapNodes),
     }
   } catch { return { ...DEFAULTS, graphCols: { ...DEFAULT_COLS }, graphFields: { ...DEFAULT_FIELDS } } }
 }
@@ -126,6 +134,13 @@ export function SettingsDialog({ s, upd, u, onClose }: { s: Settings; upd: (p: P
             {[1, 2, 3].map(n => <option key={n} value={n}>Span {n} — {spanLabel(n)}</option>)}
           </select>
           <div className="faint">A branch that moves sideways bends in one smooth curve per row. A wide jump borrows the rows below it instead of squashing into a near-horizontal squiggle. Beyond twice the span, in lanes, the old right-angled shape is kept.</div>
+        </div>
+        <label>Map size</label>
+        <div>
+          <select value={s.mapNodes} onChange={e => upd({ mapNodes: asMapNodes(e.target.value) })}>
+            {MAP_LIMITS.map(n => <option key={n} value={n}>{n.toLocaleString()} commits</option>)}
+          </select>
+          <div className="faint warn">The Map lays out every drawn commit and redraws them as you pan and zoom. A large map can feel sluggish or heat a weak GPU; drop this if it does.</div>
         </div>
         <label>Graph fields</label>
         <div>

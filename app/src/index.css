@@ -537,3 +537,19 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--gold2); }
 .day-head .bar u { display: block; height: 100%; border-radius: 3px; text-decoration: none; background: var(--violet); box-shadow: 0 0 8px color-mix(in srgb, var(--violet) 75%, transparent); }
 .day-head .n { margin-left: auto; font-size: 10px; letter-spacing: .06em; color: var(--faint); }
 .vt-note { margin-left: auto; align-self: center; padding-right: 4px; font-size: 10.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* The Map view fills the graph pane instead of scrolling inside it. The canvas owns pan and
+   zoom, so the pane itself must not scroll. */
+.map-wrap { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; background:
+  radial-gradient(1200px 700px at 50% 0%, color-mix(in srgb, var(--violet) 7%, transparent), transparent 70%), var(--bg); }
+.map-canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.map-canvas:active { cursor: grabbing; }
+.map-hud { position: absolute; left: 14px; right: 14px; top: 12px; display: flex; gap: 14px; align-items: baseline; pointer-events: none; font-size: 11px; color: var(--soft); }
+.map-hud .faint { margin-left: auto; font-size: 10.5px; color: var(--faint); }
+.map-busy { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--muted); letter-spacing: .04em; background: color-mix(in srgb, var(--bg) 70%, transparent); }
+.warn { color: var(--gold); }
+
+/* While the Map is open the pane stops scrolling and becomes a column: tabs on top, map filling
+   the rest. The list views need overflow: auto, the canvas must not have it. */
+.graph.map { display: flex; flex-direction: column; overflow: hidden; }
+.graph.map .view-tabs { flex: none; }
