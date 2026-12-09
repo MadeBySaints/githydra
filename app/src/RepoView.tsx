@@ -495,7 +495,7 @@ export function RepoView({ path, st, upd }: { path: string; st: Settings; upd: (
               <span className="sha">SHA<ColGrip k="sha" onStart={startResize} onReset={resetCol} /></span>
               <span className="when">When<ColGrip k="when" onStart={startResize} onReset={resetCol} /></span>
             </div>
-            <GraphList reveal={reveal} loadStats={loadStats} rows={shown} gw={gw} selected={selected} picked={picked} onMenu={commitMenu} onNeedMore={loadMore}
+            <GraphList reveal={reveal} loadStats={loadStats} rows={shown} gw={gw} selected={selected} picked={picked} onMenu={commitMenu} onNeedMore={loadMore} span={st.branchSpan}
               onSelect={(id, e) => {
                 const next = nextPick(shown.map(r => r.id), picked, selected, id, e.ctrlKey || e.metaKey, e.shiftKey)
                 setPicked(next)

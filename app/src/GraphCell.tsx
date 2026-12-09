@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'react'
 import type { CommitRow } from './api'
 import { initials } from './avatarlogic'
-import { branchPath, joinPath, laneColor, laneX, NODE_R } from './graphshape'
-import { branchPoints, joinPoints, ribbon, type Pt } from './glowshape'
+import {
+  branchPath, glidePoints, glideSlice, joinGlidePoints, joinPath, laneColor, laneX, NODE_R, polyline,
+} from './graphshape'
+import { branchPoints, joinPoints, ribbon } from './glowshape'
+import type { Pt } from './graphshape'
+import { LANES_PER_ROW, type Glide, type RowPlan } from './graphspan'
 
 const rowHeight = () => (typeof document === 'undefined' ? 40 : parseInt(getComputedStyle(document.documentElement).getPropertyValue('--row-h'), 10) || 40)
 
@@ -62,23 +66,52 @@ export type Seg = {
  * The glow of all rows is painted in one overlay (see GlowSegs); this is the shared model
  * both the row's lines and that overlay are built from, so the two can never drift apart.
  */
-export function rowSegs(row: CommitRow, height: number): Seg[] {
+export function rowSegs(row: CommitRow, height: number, plan?: RowPlan): Seg[] {
   const x = laneX(row.lane), mid = height / 2
+  const corners = plan?.corners ?? 'glide'
+  const skip = plan?.skip
+  const long = plan?.long
+  const seg = (lane: number, d: string, pts: Pt[], taperStart?: boolean, taperEnd?: boolean): Seg =>
+    ({ lane, d, pts, taperStart, taperEnd })
+
+  const join = (l: number) => {
+    const d = Math.abs(l - row.lane)
+    // A join has only half a row to travel in, and no row below to borrow, so a wide one keeps
+    // the elbow: squeezing 88px into 20px would flatten it into a smear.
+    if (corners === 'elbow' || d > LANES_PER_ROW)
+      return seg(l, joinPath(l, row.lane, height), joinPoints(l, row.lane, height), false, true)
+    const pts = joinGlidePoints(l, row.lane, height)
+    return seg(l, polyline(pts), pts, false, true)
+  }
+
+  // A strip of a wide branch that started a row or two above: it is the lane here.
+  const across = (g: Glide): Seg[] => {
+    const pts = glideSlice(g.from, g.to, height, g.k, g.off)
+    return pts.length >= 2 ? [seg(g.to, polyline(pts), pts)] : []
+  }
+
+  const branch = (l: number) => {
+    const g = long?.get(l)
+    const d = Math.abs(l - row.lane)
+    // Past the reach of the glide, the elbow is the honest shape: stretching an S over four
+    // lanes in one row only makes a squiggle.
+    if (corners === 'elbow' || (!g && d > LANES_PER_ROW))
+      return seg(l, branchPath(row.lane, l, height), branchPoints(row.lane, l, height), true, false)
+    const k = g?.k ?? 1
+    const pts = g ? glideSlice(row.lane, l, height, k, 0) : glidePoints(row.lane, l, height, 1)
+    return seg(l, polyline(pts), pts, true, false)
+  }
+
   return [
-    ...row.pass.map(l => ({
-      lane: l, d: `M${laneX(l)} 0V${height}`,
-      pts: [{ x: laneX(l), y: 0 }, { x: laneX(l), y: height }],
-    })),
+    ...(plan?.cross ?? []).flatMap(across),
+    ...row.pass.filter(l => !skip?.has(l)).map(l =>
+      seg(l, `M${laneX(l)} 0V${height}`, [{ x: laneX(l), y: 0 }, { x: laneX(l), y: height }])),
     // A lane that continues down into this node: full width all the way, ending under the node.
-    ...(row.from_above ? [{
-      lane: row.lane, d: `M${x} 0V${mid}`, pts: [{ x, y: 0 }, { x, y: mid }],
-    }] : []),
-    ...row.merge_in.map(l => ({
-      lane: l, d: joinPath(l, row.lane, height), pts: joinPoints(l, row.lane, height), taperEnd: true,
-    })),
+    ...(row.from_above ? [seg(row.lane, `M${x} 0V${mid}`, [{ x, y: 0 }, { x, y: mid }])] : []),
+    ...row.merge_in.map(join),
     ...row.to_parents.map(l => l === row.lane
-      ? { lane: l, d: `M${x} ${mid}V${height}`, pts: [{ x, y: mid }, { x, y: height }] }
-      : { lane: l, d: branchPath(row.lane, l, height), pts: branchPoints(row.lane, l, height), taperStart: true }),
+      ? seg(l, `M${x} ${mid}V${height}`, [{ x, y: mid }, { x, y: height }])
+      : branch(l)),
   ]
 }
 
@@ -116,13 +149,13 @@ export function GlowSegs({ segs, dy, widths = GLOW_W }: { segs: Seg[]; dy: numbe
  * cell (.ref-line), because a CSS background and an SVG stroke never round to the same
  * thickness at fractional DPI and the two halves would meet in a visible step.
  */
-export function GraphCell({ row, width, height }: { row: CommitRow; width: number; height: number }) {
+export function GraphCell({ row, width, height, plan }: { row: CommitRow; width: number; height: number; plan?: RowPlan }) {
   const x = laneX(row.lane), mid = height / 2, color = laneColor(row.lane)
   const merge = row.to_parents.length > 1
   const r = Math.min(NODE_R, mid - 3)
   return (
     <svg className="graph-svg" width={width} height={height}>
-      {rowSegs(row, height).map((s, i) =>
+      {rowSegs(row, height, plan).map((s, i) =>
         <path key={i} d={s.d} fill="none" className="lane-line" style={{ stroke: laneColor(s.lane) }} />)}
       {merge
         ? <><circle cx={x} cy={mid} r={9} className="node-halo" style={{ fill: color }} /><circle cx={x} cy={mid} r={5.5} className="node-dot" style={{ fill: color }} /></>

@@ -6,6 +6,7 @@ import {
   ALWAYS_ON, DEFAULT_COLS, DEFAULT_FIELDS, GRAPH_COL_DEFS, sanitizeCols, sanitizeFields,
   type GraphCols, type GraphFields,
 } from './graphcols'
+import { spanLabel } from './graphspan'
 import './themes.css'
 
 export const THEMES = [
@@ -20,13 +21,16 @@ export type Settings = {
   graphCols: GraphCols
   /** Which optional graph fields are drawn. */
   graphFields: GraphFields
+  /** How many rows a wide branch may borrow. Reach is twice this, in lanes. */
+  branchSpan: 1 | 2 | 3
 }
 export const DEFAULTS: Settings = {
   theme: 'dark', fontSize: 14, density: 'normal', sideW: 252, detailW: 340, sideOpen: true, detailOpen: true, autoFetchMin: 0,
-  graphCols: { ...DEFAULT_COLS }, graphFields: { ...DEFAULT_FIELDS },
+  graphCols: { ...DEFAULT_COLS }, graphFields: { ...DEFAULT_FIELDS }, branchSpan: 2,
 }
 const KEY = 'githydra.settings'
 const ROW = { compact: 30, normal: 40, roomy: 50 }
+const asSpan = (n: unknown): 1 | 2 | 3 => (n === 1 ? 1 : n === 3 ? 3 : 2)
 
 export function loadSettings(): Settings {
   try {
@@ -35,6 +39,7 @@ export function loadSettings(): Settings {
       ...DEFAULTS, ...raw,
       graphCols: sanitizeCols(raw?.graphCols),
       graphFields: sanitizeFields(raw?.graphFields),
+      branchSpan: asSpan(raw?.branchSpan),
     }
   } catch { return { ...DEFAULTS, graphCols: { ...DEFAULT_COLS }, graphFields: { ...DEFAULT_FIELDS } } }
 }
@@ -115,6 +120,13 @@ export function SettingsDialog({ s, upd, u, onClose }: { s: Settings; upd: (p: P
         <select value={s.density} onChange={e => upd({ density: e.target.value as Settings['density'] })}>
           <option value="compact">Compact</option><option value="normal">Normal</option><option value="roomy">Roomy</option>
         </select>
+        <label>Branch span</label>
+        <div>
+          <select value={s.branchSpan} onChange={e => upd({ branchSpan: asSpan(+e.target.value) })}>
+            {[1, 2, 3].map(n => <option key={n} value={n}>Span {n} — {spanLabel(n)}</option>)}
+          </select>
+          <div className="faint">A branch that moves sideways bends in one smooth curve per row. A wide jump borrows the rows below it instead of squashing into a near-horizontal squiggle. Beyond twice the span, in lanes, the old right-angled shape is kept.</div>
+        </div>
         <label>Graph fields</label>
         <div>
           <div className="st-checks">

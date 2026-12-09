@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ago, type CommitRow, type RefLabel } from './api'
 import type { MenuItem } from './ui'
 import { windowRange, type Win } from './vxlogic'
@@ -9,6 +9,7 @@ import { RefLabels } from './RefLabels'
 import { StatCell } from './StatCell'
 import { useStats, type LoadStats } from './useStats'
 import { laneColor, laneX, PAD } from './graphshape'
+import { planBranches, planFor, type RowPlan } from './graphspan'
 
 const MIN_GRAPH_W = 60 // fits the "GRAPH" column header
 /** Slack above and below the glow overlay's rows, so a blur at the edge can fade out. */
@@ -60,13 +61,17 @@ function WipRow({ wip, gw, h }: { wip: Wip; gw: number; h: number }) {
 }
 
 /** Windowed commit list: only rows near the viewport are in the DOM, so huge histories stay smooth. Scrolls inside the nearest `.graph`. */
-export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeedMore, dragRow, dropRef, wip, loadStats, reveal }: {
+export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeedMore, dragRow, dropRef, wip, loadStats, reveal, span = 1, corners = 'glide' }: {
   rows: CommitRow[]; gw: number; selected: string | null
   /** bump `n` to scroll commit `id` into the middle of the view */
   reveal?: { id: string; n: number } | null
   loadStats?: LoadStats
   picked?: string[]
   wip?: Wip | null
+  /** How many rows a wide branch may borrow (1-3). Reach is twice this, in lanes. */
+  span?: number
+  /** Corner style: the glide S (Lanes, Days) or today's right angles (People). */
+  corners?: RowPlan['corners']
   onSelect: (id: string, e: React.MouseEvent) => void; onMenu: (e: React.MouseEvent, r: CommitRow) => void
   onNeedMore: () => void
   dragRow?: (r: CommitRow) => React.HTMLAttributes<HTMLElement>
@@ -111,6 +116,12 @@ export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeed
   const vis = rows.slice(start, end)
   const stats = useStats(vis.map(r => r.id), loadStats)
 
+  // Planned over every loaded row, not just the visible slice: a branch that starts above the
+  // viewport still owns the lane the visible rows must leave out, and a plan that changed with
+  // scrolling would make the lane flicker in and out as rows left the window.
+  const plan = useMemo(() => planBranches(rows, span), [rows, span])
+  const rowPlan = (i: number) => planFor(plan, i, corners)
+
   // The glow of every visible row lives in one overlay, not in each row. It has to paint above
   // the row tints (a hover or selected row would otherwise dim its own light), and one layer
   // means the row edges can be placed to meet exactly, with one blur pass for all of them.
@@ -136,10 +147,10 @@ export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeed
       {wip && <WipRow wip={wip} gw={gw} h={h} />}
       <div ref={box} className="vx-list">
         <div style={{ height: start * h }} />
-        {vis.map(r => (
+        {vis.map((r, i) => (
           <div key={r.id} style={{ ...lane(r.lane), ...leadEnd(r) }} className={'commit-row' + (r.to_parents.length > 1 ? ' merge' : '') + ((picked?.length ? picked.includes(r.id) : r.id === selected) ? ' selected' : '')} onMouseDown={e => { if (e.shiftKey) e.preventDefault() }} onClick={e => onSelect(r.id, e)} onContextMenu={e => onMenu(e, r)} {...dragRow?.(r)}>
             <RefLabels refs={r.refs} dropRef={dropRef} />
-            {gw > 0 && <GraphCell row={r} width={gw} height={h} />}
+            {gw > 0 && <GraphCell row={r} width={gw} height={h} plan={rowPlan(start + i)} />}
             <span className="msg" title={r.body ? `${r.summary}\n\n${r.body}` : r.summary}>{r.summary}<IssueChips text={r.summary} />{r.body && <span className="msg-body">{r.body}</span>}</span>
             <span className="author"><Avatar name={r.author} />{r.author}</span>
             <StatCell s={stats.get(r.id)} />
@@ -152,7 +163,7 @@ export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeed
       {gw > 0 && <svg className="vx-glow-layer" width={gw} height={bandH}
         style={{ left: gx, top: bandTop, width: gw, height: bandH }}>
         {atTop && wip?.linked && <GlowSegs segs={wipSegs(wip.lane, h)} dy={-bandTop} widths={glowW} />}
-        {vis.map((r, i) => <GlowSegs key={r.id} segs={rowSegs(r, h)} dy={wipH + (start + i) * h - bandTop} widths={glowW} />)}
+        {vis.map((r, i) => <GlowSegs key={r.id} segs={rowSegs(r, h, rowPlan(start + i))} dy={wipH + (start + i) * h - bandTop} widths={glowW} />)}
       </svg>}
     </div>
   )
