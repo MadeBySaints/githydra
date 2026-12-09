@@ -10,6 +10,8 @@ export type RefLabel = { name: string; kind: 'branch' | 'remote' | 'tag'; head: 
 export type CommitRow = {
   id: string; short: string; summary: string; body?: string; author: string; time: number; refs: RefLabel[]
   lane: number; pass: number[]; merge_in: number[]; from_above: boolean; to_parents: number[]
+  /** Full hashes of this commit's parents. Empty when the backend does not send them. */
+  parents?: string[]
 }
 export type FileChange = { path: string; staged: string | null; unstaged: string | null }
 export type CommitDetail = {

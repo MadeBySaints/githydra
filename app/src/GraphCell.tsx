@@ -151,7 +151,7 @@ export function GlowSegs({ segs, dy, widths = GLOW_W }: { segs: Seg[]; dy: numbe
  */
 export function GraphCell({ row, width, height, plan }: { row: CommitRow; width: number; height: number; plan?: RowPlan }) {
   const x = laneX(row.lane), mid = height / 2, color = laneColor(row.lane)
-  const merge = row.to_parents.length > 1
+  const merge = (row.parents?.length ?? row.to_parents.length) > 1
   const r = Math.min(NODE_R, mid - 3)
   return (
     <svg className="graph-svg" width={width} height={height}>

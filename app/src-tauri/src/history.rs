@@ -98,18 +98,20 @@ pub fn compare_file(path: String, a: String, b: String, file: String) -> Res<Str
 
 pub const SEARCH_LIMIT: usize = 500;
 
-const ROW_FORMAT: &str = "--format=%H%x1f%an%x1f%at%x1f%s";
+const ROW_FORMAT: &str = "--format=%H%x1f%an%x1f%at%x1f%P%x1f%s";
 
 /// Parse `ROW_FORMAT` lines into rows without graph lines.
 pub(crate) fn rows(out: &str) -> Vec<CommitRow> {
     out.lines()
         .filter_map(|l| {
-            let mut p = l.splitn(4, '\x1f');
+            // The subject comes last, so a subject containing the separator cannot split a row.
+            let mut p = l.splitn(5, '\x1f');
             let id = p.next().filter(|s| s.len() >= 40)?.to_string();
             let author = p.next()?.to_string();
             let time = p.next()?.parse().ok()?;
+            let parents = p.next().unwrap_or("").split_whitespace().map(String::from).collect();
             let summary = p.next().unwrap_or("").to_string();
-            Some(CommitRow { short: id[..7].to_string(), id, summary, body: String::new(), author, time, refs: vec![], lane: 0, pass: vec![], merge_in: vec![], from_above: false, to_parents: vec![] })
+            Some(CommitRow { short: id[..7].to_string(), id, summary, body: String::new(), author, time, refs: vec![], lane: 0, pass: vec![], merge_in: vec![], from_above: false, to_parents: vec![], parents })
         })
         .collect()
 }
