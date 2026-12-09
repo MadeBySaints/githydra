@@ -54,7 +54,7 @@ jobs:
           $conf = Get-Content app/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
           $conf.bundle | Add-Member -NotePropertyName windows -NotePropertyValue ([pscustomobject]@{ certificateThumbprint = $c.Thumbprint; digestAlgorithm = 'sha256'; timestampUrl = 'http://timestamp.digicert.com' }) -Force
           $conf | ConvertTo-Json -Depth 20 | Set-Content app/src-tauri/tauri.conf.json
-      - uses: tauri-apps/tauri-action@v0
+      - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Updater signing (REQUIRED because bundle.createUpdaterArtifacts is true). Generate with `pnpm tauri signer generate`.
