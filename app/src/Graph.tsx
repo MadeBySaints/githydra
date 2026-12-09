@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ago, type CommitRow, type RefLabel } from './api'
 import type { MenuItem } from './ui'
-import { windowRange, type Win } from './vxlogic'
+import { listScrollTop, windowRange, type Win } from './vxlogic'
 import { IssueChips } from './TrackerIssues'
 import { Avatar } from './Avatar'
 import { GlowSegs, GraphCell, rowSegs, useGlowWidths, useRowHeight, WipCell, wipSegs } from './GraphCell'
@@ -133,7 +133,7 @@ export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeed
   const compute = useCallback(() => {
     const el = box.current, sc = el?.closest('.graph') as HTMLElement | null
     if (!el || !sc) return
-    const top = sc.getBoundingClientRect().top - el.getBoundingClientRect().top
+    const top = listScrollTop(sc.getBoundingClientRect().top, el.getBoundingClientRect().top)
     const w = windowRange(top, sc.clientHeight, height.current, total.current)
     setWin(p => (p.start === w.start && p.end === w.end && p.padBottom === w.padBottom ? p : w))
     if (w.end >= total.current - 60) more.current()

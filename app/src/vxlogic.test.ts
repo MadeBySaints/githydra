@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hunkStarts, isImagePath, pairSideBySide, splitRemoteRef, windowRange, wordDiff } from './vxlogic'
+import { hunkStarts, isImagePath, listScrollTop, pairSideBySide, splitRemoteRef, windowRange, wordDiff } from './vxlogic'
 
 describe('windowRange', () => {
   it('renders a window with overscan and keeps total height', () => {
@@ -12,6 +12,36 @@ describe('windowRange', () => {
     expect(windowRange(0, 400, 40, 3).end).toBe(3)
     expect(windowRange(1e9, 400, 40, 50).start).toBe(50)
     expect(windowRange(0, 400, 40, 0)).toEqual({ start: 0, end: 0, padTop: 0, padBottom: 0 })
+  })
+})
+
+describe('scroll position inside a list', () => {
+  // A scroll container at y=0 with 62px of sticky chrome above the list, scrolled by S: the
+  // list's rect top moves up by S. The window must therefore sit at S - 62, not 2S - 62.
+  const chrome = 62
+  const ROW = 40
+
+  it('is the scroll distance once, measured from the list top', () => {
+    for (const s of [0, 300, 1200, 4000]) {
+      expect(listScrollTop(0, chrome - s)).toBe(s - chrome)
+    }
+  })
+
+  it('keeps the rows under the viewport inside the window at any scroll', () => {
+    const total = 5000
+    for (const s of [0, 300, 1200, 2400, 9000, 190000]) {
+      const top = listScrollTop(0, chrome - s)
+      const w = windowRange(top, 800, ROW, total, 6)
+      // The row under the viewport's top edge (clamped at both ends).
+      const first = Math.min(total - 1, Math.max(0, Math.floor(top / ROW)))
+      expect(w.start).toBeLessThanOrEqual(first)
+      expect(w.end).toBeGreaterThan(first)
+      // ...and the window still reaches the end of the viewport, so no gap below it either.
+      const last = Math.min(total - 1, Math.max(0, Math.floor((top + 800) / ROW)))
+      expect(w.end).toBeGreaterThan(last)
+      // Whole list height is preserved: rendering a slice never changes the scrollbar.
+      expect(w.padTop + (w.end - w.start) * ROW + w.padBottom).toBe(total * ROW)
+    }
   })
 })
 

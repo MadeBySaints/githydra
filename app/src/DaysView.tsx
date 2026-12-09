@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { CommitLine, GLOW_PAD, WipRow, type ListProps } from './Graph'
 import { GlowSegs, rowSegs, useGlowWidths, useRowHeight } from './GraphCell'
 import { daySections, entryOffsets, windowEntries, DAY_H } from './days'
+import { listScrollTop } from './vxlogic'
 import { planBranches, planFor } from './graphspan'
 import { useStats } from './useStats'
 
@@ -35,7 +36,7 @@ export function DaysList({ rows, gw, selected, picked, onSelect, onMenu, onNeedM
   const compute = useCallback(() => {
     const el = box.current, sc = el?.closest('.graph') as HTMLElement | null
     if (!el || !sc || off.length < 2) return
-    const top = sc.scrollTop - (el.getBoundingClientRect().top - sc.getBoundingClientRect().top)
+    const top = listScrollTop(sc.getBoundingClientRect().top, el.getBoundingClientRect().top)
     const w = windowEntries(off, top, sc.clientHeight)
     setWin(p => (p.start === w.start && p.end === w.end ? p : w))
     if (w.end >= entries.length - 40) more.current()

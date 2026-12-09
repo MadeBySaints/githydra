@@ -2,6 +2,16 @@
 
 // ---- windowing ----
 export type Win = { start: number; end: number; padTop: number; padBottom: number }
+
+/**
+ * Scrollport top inside a list, in list pixels.
+ *
+ * Both rect tops are viewport-relative, so their difference is already scroll-adjusted:
+ * scrolling moves the list up by exactly that much. Adding `scrollTop` as well counts the
+ * scroll twice and pushes the window ahead of the viewport, which shows as blank rows once you
+ * scroll down.
+ */
+export const listScrollTop = (containerTop: number, listTop: number) => containerTop - listTop
 /** Which rows to render for a fixed row height. `end` is exclusive. */
 export function windowRange(scrollTop: number, viewportH: number, rowH: number, total: number, overscan = 10): Win {
   if (total <= 0 || rowH <= 0) return { start: 0, end: 0, padTop: 0, padBottom: 0 }
