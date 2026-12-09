@@ -5,6 +5,7 @@ import { DiffView, type DiffMode } from './Diff'
 import { dragProps, dropMenuItems, dropProps, GraphList, graphWidth, PAGE_SIZE, useGraphView, wipPlace, type DragPayload, type DropTarget } from './Graph'
 import { DaysList } from './DaysView'
 import { useView, ViewTabs } from './Views'
+import { peopleLanes, peopleNote } from './people'
 import { vx } from './api_viewx'
 import { rm, splitRemoteRef, type Remote } from './api_remotes'
 import { RemotesDialog } from './Remotes'
@@ -362,11 +363,15 @@ export function RepoView({ path, st, upd }: { path: string; st: Settings; upd: (
   // ---- filtering & palette ----
   const q = searchAll ? '' : query.trim().toLowerCase()
   const shown = useMemo(() => found ? found.rows : !q ? rows : rows.filter(r => r.summary.toLowerCase().includes(q) || r.author.toLowerCase().includes(q) || r.id.startsWith(q) || r.refs.some(x => x.name.toLowerCase().includes(q))), [rows, q, found])
-  const gw = q || found ? 0 : graphWidth(rows)
-  // Days is the same list regrouped; Lanes stays the default. Both take the same props.
+  // People is the same commits relaid by author; Days is the same commits regrouped. Both take
+  // the exact props GraphList does, so the view only decides which one draws.
+  const people = useMemo(() => (view === 'people' ? peopleLanes(shown) : null), [view, shown])
+  const listRows = people ? people.rows : shown
+  const listGw = q || found ? 0 : graphWidth(listRows)
   const List = view === 'days' ? DaysList : GraphList
+  const corners = view === 'people' ? 'elbow' as const : 'glide' as const
   const cols = dragCol ? { ...st.graphCols, [dragCol.key]: dragCol.w } : st.graphCols
-  const gl = layoutGraph(cols, st.graphFields, gw, panelW)
+  const gl = layoutGraph(cols, st.graphFields, listGw, panelW)
   const resetCol = (k: GraphField) => upd({ graphCols: { ...st.graphCols, [k]: DEFAULT_COLS[k] } })
 
   const paletteItems: PaletteItem[] = useMemo(() => [
@@ -491,17 +496,17 @@ export function RepoView({ path, st, upd }: { path: string; st: Settings; upd: (
           {center.kind === 'compare' && <CompareView key={center.a.rev + center.b.rev} path={path} a={center.a} b={center.b} onSelect={selectCommit} onClose={() => setCenter({ kind: 'graph' })} />}
           {center.kind === 'graph' && <>
             {found && <div className="found-bar">{found.label}<button className="link" onClick={() => { setFound(null); setQuery('') }}>Clear</button></div>}
-            <ViewTabs view={view} onPick={setView} />
+            <ViewTabs view={view} onPick={setView} note={people ? (peopleNote(people) || `${people.authors.length} lane${people.authors.length === 1 ? '' : 's'}, one per author`) : undefined} />
             <div className="graph-head">
               <span>Branch / Tag<ColGrip k="refs" onStart={startResize} onReset={resetCol} /></span>
-              {gw > 0 && <span>Graph</span>}
+              {listGw > 0 && <span>Graph</span>}
               <span>Message</span>
               <span className="author">Author<ColGrip k="author" onStart={startResize} onReset={resetCol} /></span>
               <span className="stat-cell">Changes<ColGrip k="stat" onStart={startResize} onReset={resetCol} /></span>
               <span className="sha">SHA<ColGrip k="sha" onStart={startResize} onReset={resetCol} /></span>
               <span className="when">When<ColGrip k="when" onStart={startResize} onReset={resetCol} /></span>
             </div>
-            <List reveal={reveal} loadStats={loadStats} rows={shown} gw={gw} selected={selected} picked={picked} onMenu={commitMenu} onNeedMore={loadMore} span={st.branchSpan}
+            <List reveal={reveal} loadStats={loadStats} rows={listRows} gw={listGw} selected={selected} picked={picked} onMenu={commitMenu} onNeedMore={loadMore} span={st.branchSpan} corners={corners}
               onSelect={(id, e) => {
                 const next = nextPick(shown.map(r => r.id), picked, selected, id, e.ctrlKey || e.metaKey, e.shiftKey)
                 setPicked(next)

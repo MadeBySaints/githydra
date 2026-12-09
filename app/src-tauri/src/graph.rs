@@ -34,6 +34,9 @@ pub struct CommitRow {
     pub from_above: bool,
     /// lanes (row below) that this commit's parents continue in
     pub to_parents: Vec<usize>,
+    /// full hashes of the parents, oldest first. The lanes above are what those parents ended up
+    /// in; the People view and the map need the edges themselves, not the layout of them.
+    pub parents: Vec<String>,
 }
 
 pub fn log(repo: &Repository, limit: usize) -> Result<Vec<CommitRow>, String> {
@@ -178,6 +181,7 @@ pub fn log_page(repo: &Repository, skip: usize, limit: usize, hidden: &HashSet<S
             merge_in,
             from_above,
             to_parents,
+            parents: c.parent_ids().map(|p| p.to_string()).collect(),
         });
     }
     Ok(rows)
@@ -240,6 +244,10 @@ mod tests {
         let by = |s: &str| rows.iter().find(|r| r.summary == s).unwrap();
         assert_eq!(by("merge").id, m.to_string());
         assert_eq!(by("merge").to_parents.len(), 2, "merge has two parents");
+        assert_eq!(by("merge").parents.len(), 2, "and names both of them as hashes");
+        assert!(by("merge").parents.contains(&by("feature").id), "a merge names the branch tip it brought in");
+        assert_eq!(by("b").parents, vec![by("a").id.clone()], "a plain commit names its one parent");
+        assert!(by("a").parents.is_empty(), "the root commit has no parent");
         assert_ne!(by("b").lane, by("feature").lane, "parallel branches use different lanes");
         assert_eq!(by("a").merge_in.len() + usize::from(by("a").from_above), 2, "both lanes converge at a");
         assert!(by("merge").refs.iter().any(|r| r.name == "main" && r.head));

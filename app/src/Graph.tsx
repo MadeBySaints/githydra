@@ -34,7 +34,11 @@ const lane = (l: number) => ({ '--lc': laneColor(l) }) as React.CSSProperties
  * How far past the Branch / Tag cell the pill connector runs. It stops short of the node so
  * it never covers the halo or the ring: 14px out for a commit node, 9px for a merge dot.
  */
-const leadEnd = (r: CommitRow) => ({ '--lead-end': laneX(r.lane) - (r.to_parents.length > 1 ? 10 : 12.5) + 'px' }) as React.CSSProperties
+/** A real merge has more than one parent. People rewrites `to_parents` into handoff lanes, so the
+ *  parent list, when the backend sends one, is the honest source. */
+export const isMerge = (r: CommitRow) => (r.parents?.length ?? r.to_parents.length) > 1
+
+const leadEnd = (r: CommitRow) => ({ '--lead-end': laneX(r.lane) - (isMerge(r) ? 10 : 12.5) + 'px' }) as React.CSSProperties
 
 // ---------------------------------------------------------------------------------------------
 // Virtualized list, branch visibility, drag and drop
@@ -102,7 +106,7 @@ export type LineProps = {
 export function CommitLine({ row: r, gw, h, plan, stat, selected, onSelect, onMenu, dragRow, dropRef }: LineProps) {
   return (
     <div style={{ ...lane(r.lane), ...leadEnd(r) }}
-      className={'commit-row' + (r.to_parents.length > 1 ? ' merge' : '') + (selected ? ' selected' : '')}
+      className={'commit-row' + (isMerge(r) ? ' merge' : '') + (selected ? ' selected' : '')}
       onMouseDown={e => { if (e.shiftKey) e.preventDefault() }}
       onClick={e => onSelect(r.id, e)} onContextMenu={e => onMenu(e, r)} {...dragRow?.(r)}>
       <RefLabels refs={r.refs} dropRef={dropRef} />

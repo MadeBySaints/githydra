@@ -536,3 +536,4 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--gold2); }
 .day-head .bar { flex: 0 1 200px; height: 4px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--violet) 15%, transparent); }
 .day-head .bar u { display: block; height: 100%; border-radius: 3px; text-decoration: none; background: var(--violet); box-shadow: 0 0 8px color-mix(in srgb, var(--violet) 75%, transparent); }
 .day-head .n { margin-left: auto; font-size: 10px; letter-spacing: .06em; color: var(--faint); }
+.vt-note { margin-left: auto; align-self: center; padding-right: 4px; font-size: 10.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

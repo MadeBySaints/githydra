@@ -9,6 +9,7 @@ export type ViewKind = 'lanes' | 'days' | 'map' | 'people'
 export const VIEWS: { id: ViewKind; label: string; hint: string }[] = [
   { id: 'lanes', label: 'Lanes', hint: 'One lane per line of work, with the merging and branching drawn as it happens' },
   { id: 'days', label: 'Days', hint: 'The same lanes, split into days, so a quiet week and a heavy afternoon look different' },
+  { id: 'people', label: 'People', hint: 'One lane per author, so you can see who handed work to whom' },
 ]
 
 const key = (path: string) => 'githydra.view.' + path
@@ -29,7 +30,7 @@ export function useView(path: string): [ViewKind, (v: ViewKind) => void] {
  * The strip above the column header. It stays pinned while the list scrolls, and the header
  * pins itself right under it, so the columns are always named.
  */
-export function ViewTabs({ view, onPick, counts }: { view: ViewKind; onPick: (v: ViewKind) => void; counts?: Partial<Record<ViewKind, number>> }) {
+export function ViewTabs({ view, onPick, counts, note }: { view: ViewKind; onPick: (v: ViewKind) => void; counts?: Partial<Record<ViewKind, number>>; note?: string }) {
   return (
     <div className="view-tabs" role="tablist" aria-label="Graph view">
       {VIEWS.map(v => (
@@ -39,6 +40,7 @@ export function ViewTabs({ view, onPick, counts }: { view: ViewKind; onPick: (v:
           {counts?.[v.id] ? <span className="n">{counts[v.id]}</span> : null}
         </button>
       ))}
+      {note && <span className="vt-note">{note}</span>}
     </div>
   )
 }
