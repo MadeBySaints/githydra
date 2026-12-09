@@ -1,7 +1,7 @@
 /** Neon glow geometry: pure, so the shapes can be tested without a browser. */
-import { laneX, turn } from './graphshape'
+import { laneX, turn, type Pt } from './graphshape'
 
-export type Pt = { x: number; y: number }
+export type { Pt }
 
 const round = (n: number) => Math.round(n * 100) / 100
 
