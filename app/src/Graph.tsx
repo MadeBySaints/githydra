@@ -7,13 +7,14 @@ import { Avatar } from './Avatar'
 import { GlowSegs, GraphCell, rowSegs, useGlowWidths, useRowHeight, WipCell, wipSegs } from './GraphCell'
 import { RefLabels } from './RefLabels'
 import { StatCell } from './StatCell'
+import type { CommitStat } from './api_viewx'
 import { useStats, type LoadStats } from './useStats'
 import { laneColor, laneX, PAD } from './graphshape'
 import { planBranches, planFor, type RowPlan } from './graphspan'
 
 const MIN_GRAPH_W = 60 // fits the "GRAPH" column header
 /** Slack above and below the glow overlay's rows, so a blur at the edge can fade out. */
-const GLOW_PAD = 4
+export const GLOW_PAD = 4
 
 export function graphWidth(rows: CommitRow[]): number {
   let m = 0
@@ -43,25 +44,11 @@ export const PAGE_SIZE = 500
 
 export type Wip = { total: number; staged: number; conflicts: number; lane: number; linked: boolean; onClick: () => void }
 
-/** Where the "uncommitted changes" node sits: HEAD's lane, joined by a line when HEAD is the top row. */
-export function wipPlace(rows: CommitRow[]): { lane: number; linked: boolean } {
-  const i = rows.findIndex(r => r.refs.some(x => x.head))
-  return i < 0 ? { lane: 0, linked: false } : { lane: rows[i].lane, linked: i === 0 }
-}
-
-function WipRow({ wip, gw, h }: { wip: Wip; gw: number; h: number }) {
-  const parts = [`${wip.total} file${wip.total === 1 ? '' : 's'}`, wip.staged ? `${wip.staged} staged` : '', wip.conflicts ? `${wip.conflicts} conflicted` : ''].filter(Boolean)
-  return (
-    <div className="commit-row wip" style={lane(wip.lane)} onClick={wip.onClick} title="Show the changes">
-      <span />
-      {gw > 0 && <WipCell lane={wip.lane} linked={wip.linked} width={gw} height={h} />}
-      <span className="msg">Uncommitted changes · {parts.join(', ')}</span><span className="author" /><span className="stat-cell" /><span className="sha" /><span className="when">now</span>
-    </div>
-  )
-}
-
-/** Windowed commit list: only rows near the viewport are in the DOM, so huge histories stay smooth. Scrolls inside the nearest `.graph`. */
-export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeedMore, dragRow, dropRef, wip, loadStats, reveal, span = 1, corners = 'glide' }: {
+/**
+ * Everything a view needs to draw the history. Both lists take exactly this, so the caller can
+ * pick one component by view name and pass the same props to either.
+ */
+export type ListProps = {
   rows: CommitRow[]; gw: number; selected: string | null
   /** bump `n` to scroll commit `id` into the middle of the view */
   reveal?: { id: string; n: number } | null
@@ -76,7 +63,61 @@ export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeed
   onNeedMore: () => void
   dragRow?: (r: CommitRow) => React.HTMLAttributes<HTMLElement>
   dropRef?: (ref: RefLabel) => React.HTMLAttributes<HTMLElement>
-}) {
+}
+
+/** Where the "uncommitted changes" node sits: HEAD's lane, joined by a line when HEAD is the top row. */
+export function wipPlace(rows: CommitRow[]): { lane: number; linked: boolean } {
+  const i = rows.findIndex(r => r.refs.some(x => x.head))
+  return i < 0 ? { lane: 0, linked: false } : { lane: rows[i].lane, linked: i === 0 }
+}
+
+export function WipRow({ wip, gw, h }: { wip: Wip; gw: number; h: number }) {  const parts = [`${wip.total} file${wip.total === 1 ? '' : 's'}`, wip.staged ? `${wip.staged} staged` : '', wip.conflicts ? `${wip.conflicts} conflicted` : ''].filter(Boolean)
+  return (
+    <div className="commit-row wip" style={lane(wip.lane)} onClick={wip.onClick} title="Show the changes">
+      <span />
+      {gw > 0 && <WipCell lane={wip.lane} linked={wip.linked} width={gw} height={h} />}
+      <span className="msg">Uncommitted changes · {parts.join(', ')}</span><span className="author" /><span className="stat-cell" /><span className="sha" /><span className="when">now</span>
+    </div>
+  )
+}
+
+/** One row's props, so a list can draw a commit without owning the markup. */
+export type LineProps = {
+  row: CommitRow
+  gw: number
+  h: number
+  plan?: RowPlan
+  stat?: CommitStat
+  selected: boolean
+  onSelect: (id: string, e: React.MouseEvent) => void
+  onMenu: (e: React.MouseEvent, r: CommitRow) => void
+  dragRow?: (r: CommitRow) => React.HTMLAttributes<HTMLElement>
+  dropRef?: (ref: RefLabel) => React.HTMLAttributes<HTMLElement>
+}
+
+/**
+ * One commit line: pills, graph cell, message, author, changes, sha, time. Shared by every view,
+ * so a column resize or a new field lands in all of them at once.
+ */
+export function CommitLine({ row: r, gw, h, plan, stat, selected, onSelect, onMenu, dragRow, dropRef }: LineProps) {
+  return (
+    <div style={{ ...lane(r.lane), ...leadEnd(r) }}
+      className={'commit-row' + (r.to_parents.length > 1 ? ' merge' : '') + (selected ? ' selected' : '')}
+      onMouseDown={e => { if (e.shiftKey) e.preventDefault() }}
+      onClick={e => onSelect(r.id, e)} onContextMenu={e => onMenu(e, r)} {...dragRow?.(r)}>
+      <RefLabels refs={r.refs} dropRef={dropRef} />
+      {gw > 0 && <GraphCell row={r} width={gw} height={h} plan={plan} />}
+      <span className="msg" title={r.body ? `${r.summary}\n\n${r.body}` : r.summary}>{r.summary}<IssueChips text={r.summary} />{r.body && <span className="msg-body">{r.body}</span>}</span>
+      <span className="author"><Avatar name={r.author} />{r.author}</span>
+      <StatCell s={stat} />
+      <code className="sha">{r.short}</code>
+      <span className="when" title={new Date(r.time * 1000).toLocaleString()}>{ago(r.time)}</span>
+    </div>
+  )
+}
+
+/** Windowed commit list: only rows near the viewport are in the DOM, so huge histories stay smooth. Scrolls inside the nearest `.graph`. */
+export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeedMore, dragRow, dropRef, wip, loadStats, reveal, span = 1, corners = 'glide' }: ListProps) {
   const box = useRef<HTMLDivElement>(null)
   const h = useRowHeight()
   const glowW = useGlowWidths()
@@ -148,15 +189,9 @@ export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeed
       <div ref={box} className="vx-list">
         <div style={{ height: start * h }} />
         {vis.map((r, i) => (
-          <div key={r.id} style={{ ...lane(r.lane), ...leadEnd(r) }} className={'commit-row' + (r.to_parents.length > 1 ? ' merge' : '') + ((picked?.length ? picked.includes(r.id) : r.id === selected) ? ' selected' : '')} onMouseDown={e => { if (e.shiftKey) e.preventDefault() }} onClick={e => onSelect(r.id, e)} onContextMenu={e => onMenu(e, r)} {...dragRow?.(r)}>
-            <RefLabels refs={r.refs} dropRef={dropRef} />
-            {gw > 0 && <GraphCell row={r} width={gw} height={h} plan={rowPlan(start + i)} />}
-            <span className="msg" title={r.body ? `${r.summary}\n\n${r.body}` : r.summary}>{r.summary}<IssueChips text={r.summary} />{r.body && <span className="msg-body">{r.body}</span>}</span>
-            <span className="author"><Avatar name={r.author} />{r.author}</span>
-            <StatCell s={stats.get(r.id)} />
-            <code className="sha">{r.short}</code>
-            <span className="when" title={new Date(r.time * 1000).toLocaleString()}>{ago(r.time)}</span>
-          </div>
+          <CommitLine key={r.id} row={r} gw={gw} h={h} plan={rowPlan(start + i)} stat={stats.get(r.id)}
+            selected={picked?.length ? !!picked.includes(r.id) : r.id === selected}
+            onSelect={onSelect} onMenu={onMenu} dragRow={dragRow} dropRef={dropRef} />
         ))}
         <div style={{ height: Math.max(0, rows.length - end) * h }} />
       </div>
