@@ -20,7 +20,7 @@ jobs:
     env:
       WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Linux dependencies
         if: matrix.platform == 'ubuntu-22.04'
         run: |
