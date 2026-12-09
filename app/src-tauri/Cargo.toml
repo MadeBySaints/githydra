@@ -1,6 +1,6 @@
 [package]
 name = "githydra"
-version = "0.1.0"
+version = "0.1.1"
 description = "Githydra: a free, local-first Git client"
 authors = ["Githydra contributors"]
 license = "MIT"
