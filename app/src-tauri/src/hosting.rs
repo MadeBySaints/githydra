@@ -858,6 +858,65 @@ pub fn pr_comment(path: String, number: i64, body: String) -> Res<()> {
     Ok(())
 }
 
+/// Submit a review. `verdict`: approve | request-changes | comment. Unlike a plain comment this
+/// records the reviewer's decision, which is what a PR page is usually open for.
+#[tauri::command(async)]
+pub fn pr_review(path: String, number: i64, verdict: String, body: String) -> Res<()> {
+    let c = ctx(&path)?;
+    let body = body.trim().to_string();
+    match c.r.kind() {
+        Kind::Github => {
+            let event = match verdict.as_str() {
+                "approve" => "APPROVE",
+                "request-changes" => "REQUEST_CHANGES",
+                "comment" => "COMMENT",
+                _ => return Err("Unknown review verdict".into()),
+            };
+            c.api.send("POST", &format!("{}/pulls/{number}/reviews", c.base), json!({"event": event, "body": body}))?;
+        }
+        Kind::Forgejo => {
+            let event = match verdict.as_str() {
+                "approve" => "APPROVED",
+                "request-changes" => "REQUEST_CHANGES",
+                "comment" => "COMMENT",
+                _ => return Err("Unknown review verdict".into()),
+            };
+            c.api.send("POST", &format!("{}/pulls/{number}/reviews", c.base), json!({"event": event, "body": body}))?;
+        }
+        Kind::Gitlab => {
+            // GitLab has approvals, not change requests. Faking one would be worse than saying so.
+            match verdict.as_str() {
+                "approve" => {
+                    if !body.is_empty() {
+                        c.api.send("POST", &format!("{}/merge_requests/{number}/notes", c.base), json!({"body": body}))?;
+                    }
+                    c.api.send("POST", &format!("{}/merge_requests/{number}/approve", c.base), json!({}))?;
+                }
+                "comment" => {
+                    c.api.send("POST", &format!("{}/merge_requests/{number}/notes", c.base), json!({"body": body}))?;
+                }
+                "request-changes" => return Err("GitLab records approvals, not change requests. Approve it, or post a comment.".into()),
+                _ => return Err("Unknown review verdict".into()),
+            }
+        }
+        Kind::Bitbucket => match verdict.as_str() {
+            "approve" => {
+                c.api.send("POST", &format!("{}/pullrequests/{number}/approve", c.base), json!({}))?;
+                if !body.is_empty() {
+                    c.api.send("POST", &format!("{}/pullrequests/{number}/comments", c.base), json!({"content": {"raw": body}}))?;
+                }
+            }
+            "comment" => {
+                c.api.send("POST", &format!("{}/pullrequests/{number}/comments", c.base), json!({"content": {"raw": body}}))?;
+            }
+            "request-changes" => return Err("Bitbucket Cloud has no request-changes call. Approve it, or post a comment.".into()),
+            _ => return Err("Unknown review verdict".into()),
+        },
+        Kind::Azure => return Err("Submitting a review is not supported for Azure DevOps yet. Open the pull request in the browser.".into()),
+    }
+    Ok(())
+}
+
 /// method: merge | squash | rebase
 #[tauri::command(async)]
 pub fn pr_merge(path: String, number: i64, method: String) -> Res<String> {

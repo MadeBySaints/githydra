@@ -100,7 +100,11 @@ handy for styling but cannot touch a repository.
 | `app/` | The desktop app: React + TypeScript UI and the Tauri 2 + Rust backend in `app/src-tauri`. |
 | `site/forgejo/` | Landing page, theme and logo for the project Forgejo server. |
 | `brand/` | Logo originals, marks and the screenshots above. |
-| `.github/workflows/` | Tag-triggered release build for Windows and Linux. |
+| `.github/workflows/` | `release.yml` (tag-triggered installers) and `ci.yml` (type check, tests, lint, Rust tests). |
 
 Githydra is at 0.1.x: usable day to day, still moving. Bug reports and pull
-requests are welcome on [GitHub](https://github.com/MadeBySaints/githydra).
+requests are welcome on [GitHub](https://github.com/MadeBySaints/githydra);
+see [CONTRIBUTING.md](CONTRIBUTING.md) for the checks to run, and
+[SECURITY.md](SECURITY.md) to report a vulnerability privately.
+
+Githydra is released under the [MIT licence](LICENSE).

@@ -83,13 +83,31 @@ export function DaysList({ rows, gw, selected, picked, onSelect, onMenu, onNeedM
   // scrolled would make the same afternoon look busy or quiet depending on scroll position.
   const busiest = useMemo(() => Math.max(1, ...entries.flatMap(e => (e.t === 'day' ? [e.count] : []))), [entries])
 
+  /** Same keyboard path as the lanes list: the list is the tab stop, arrows move the selection. */
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
+    e.preventDefault()
+    const ids = entries.flatMap(x => (x.t === 'row' ? [x.row.id] : []))
+    if (!ids.length) return
+    const at = Math.max(0, ids.indexOf(selected ?? ''))
+    const i = e.key === 'Home' ? 0 : e.key === 'End' ? ids.length - 1
+      : Math.max(0, Math.min(ids.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))
+    const id = ids[i]
+    if (!id) return
+    onSelect(id, { ctrlKey: false, metaKey: false, shiftKey: false } as unknown as React.MouseEvent)
+    const entry = entries.findIndex(x => x.t === 'row' && x.row.id === id)
+    const sc = box.current?.closest('.graph') as HTMLElement | null
+    if (entry >= 0) sc?.scrollTo({ top: off[entry] - sc.clientHeight / 2 })
+  }
+
   return (
     <div ref={wrap} className="vx-gwrap">
       {wip && <WipRow wip={wip} gw={gw} h={h} />}
-      <div ref={box} className="vx-list">
-        <div style={{ height: off[start] }} />
+      <div ref={box} className="vx-list" role="listbox" aria-label="Commits by day" tabIndex={0}
+        aria-activedescendant={selected ? `commit-${selected}` : undefined} onKeyDown={onKeyDown}>
+        <div role="presentation" style={{ height: off[start] }} />
         {vis.map((e, k) => e.t === 'day'
-          ? <div key={e.key} className="day-head">
+          ? <div key={e.key} className="day-head" role="presentation">
             <b>{e.label}</b>
             <i className="bar"><u style={{ width: `${Math.max(3, (e.count / busiest) * 100)}%` }} /></i>
             <span className="n">{e.count} commit{e.count === 1 ? '' : 's'}</span>
@@ -97,7 +115,7 @@ export function DaysList({ rows, gw, selected, picked, onSelect, onMenu, onNeedM
           : <CommitLine key={e.key} row={e.row} gw={gw} h={h} plan={planFor(plan, rowIndex[start + k], corners)}
             stat={stats.get(e.row.id)} selected={picked?.length ? !!picked.includes(e.row.id) : e.row.id === selected}
             onSelect={onSelect} onMenu={onMenu} dragRow={dragRow} dropRef={dropRef} />)}
-        <div style={{ height: Math.max(0, totalH - off[end]) }} />
+        <div role="presentation" style={{ height: Math.max(0, totalH - off[end]) }} />
       </div>
       {gw > 0 && <svg className="vx-glow-layer" width={gw} height={bandH}
         style={{ left: gx, top: bandTop, width: gw, height: bandH }}>

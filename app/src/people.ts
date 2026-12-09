@@ -21,7 +21,7 @@ export type PeoplePlan = {
 
 /** Authors with their own lane. A repository with hundreds of contributors would otherwise
  *  stretch the graph column to several thousand pixels. */
-export const PEOPLE_MAX = 8
+const PEOPLE_MAX = 8
 
 /** How many commits each author has here, busiest first; ties keep their first appearance. */
 export function rankAuthors(rows: CommitRow[]): { author: string; n: number }[] {

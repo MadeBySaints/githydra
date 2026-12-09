@@ -2,9 +2,9 @@
 name = "githydra"
 version = "0.1.0"
 description = "Githydra: a free, local-first Git client"
-authors = ["Githydra"]
-license = ""
-repository = ""
+authors = ["Githydra contributors"]
+license = "MIT"
+repository = "https://github.com/MadeBySaints/githydra"
 edition = "2024"
 rust-version = "1.92"
 

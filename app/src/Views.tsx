@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
  * Which shape of the history you are looking at. All four read the same commit list; they only
  * change how it is drawn, so switching never refetches and never loses your place.
  */
-export type ViewKind = 'lanes' | 'days' | 'map' | 'people'
+type ViewKind = 'lanes' | 'days' | 'map' | 'people'
 
 export const VIEWS: { id: ViewKind; label: string; hint: string }[] = [
   { id: 'lanes', label: 'Lanes', hint: 'One lane per line of work, with the merging and branching drawn as it happens' },

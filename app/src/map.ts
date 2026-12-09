@@ -55,7 +55,7 @@ export function buildMap(rows: CommitRow[], limit = MAP_LIMIT_DEFAULT): MapLayou
   return { nodes, edges, total: rows.length }
 }
 
-export type LayoutOpts = { iters?: number; width?: number; height?: number }
+type LayoutOpts = { iters?: number; width?: number; height?: number }
 
 /**
  * Place the nodes. Fruchterman-Reingold with a vertical bias: repulsion and springs decide the

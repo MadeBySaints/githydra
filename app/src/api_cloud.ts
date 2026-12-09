@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core'
 export type CloudFolder = { service: string; path: string }
 
 export type CloudFile = { name: string; size: number; modified: number }
-export type CloudKind = 'patches' | 'backups'
+type CloudKind = 'patches' | 'backups'
 
 export const cloud = {
   list: (root: string, kind: CloudKind) => invoke<CloudFile[]>('cloud_list', { root, kind }),

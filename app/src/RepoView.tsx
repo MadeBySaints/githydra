@@ -251,11 +251,21 @@ export function RepoView({ path, st, upd }: { path: string; st: Settings; upd: (
     if (amendOn) act('Amend commit', async () => { await api.amend(path, msg || undefined); setMsg(''); setAmendOn(false) })
     else act('Commit', async () => { await commitWithOpts(path, msg); setMsg('') })
   }
-  const tagHere = async (sha: string) => {
-    const name = await ask('Tag name', { placeholder: 'v1.0.0' })
+  const tagHere = async (sha: string, sign = false) => {
+    const name = await ask(sign ? 'Signed tag name' : 'Tag name', { placeholder: 'v1.0.0' })
     if (!name) return
-    const m = await ask('Tag message (optional, makes an annotated tag)', { ok: 'Create tag' })
-    act(`Create tag ${name}`, () => api.tagCreate(path, name, sha, m ?? undefined))
+    const m = await ask(sign ? 'Tag message (required to sign)' : 'Tag message (optional, makes an annotated tag)', { ok: 'Create tag' })
+    if (sign && !m) { toast('A signed tag needs a message', 'err'); return }
+    act(`Create ${sign ? 'signed ' : ''}tag ${name}`, () => api.tagCreate(path, name, sha, m ?? undefined, sign))
+  }
+  /** Merge into the current branch, with the options the plain menu item leaves out. */
+  const mergeCurrent = (source: string, opts: { squash?: boolean; ff?: 'only' | 'no'; strategy?: string } = {}, label?: string) =>
+    act(label ?? `Merge ${source}`, () => api.merge(path, source, opts))
+  const addSubmodule = async () => {
+    const url = await ask('Submodule repository URL', { placeholder: 'https://host/lib.git', ok: 'Next' })
+    if (!url) return
+    const dir = await ask('Path inside this repository', { placeholder: 'vendor/lib', ok: 'Add submodule' })
+    if (dir) act('Add submodule', () => api.submoduleAdd(path, url, dir))
   }
   const interactive = async (sha: string) => {
     try { setRebase({ base: sha, commits: await hist.rebaseRange(path, sha) }) } catch (x) { toast(String(x), 'err') }
@@ -289,6 +299,7 @@ export function RepoView({ path, st, upd }: { path: string; st: Settings; upd: (
     { label: 'Checkout (detached)', run: () => act(`Checkout ${r.short}`, () => api.checkout(path, r.id)) },
     { label: 'Create branch here…', run: () => newBranch(r.id) },
     { label: 'Create tag here…', run: () => tagHere(r.id) },
+    { label: 'Create signed tag here…', run: () => tagHere(r.id, true) },
     'sep',
     { label: 'Cherry-pick', run: () => act(`Cherry-pick ${r.short}`, () => api.cherryPick(path, r.id)) },
     { label: 'Revert', run: () => act(`Revert ${r.short}`, () => api.revert(path, r.id)) },
@@ -306,7 +317,17 @@ export function RepoView({ path, st, upd }: { path: string; st: Settings; upd: (
     { label: 'Checkout', run: () => act(`Checkout ${name}`, () => api.checkout(path, name)) },
     ...(isCurrent ? [] : [
       { label: `Preview merge into ${info?.head ?? 'current'}…`, run: () => info?.head && setMp({ source: name, target: info.head, kind: 'merge' }) },
-      { label: `Merge into ${info?.head ?? 'current'}`, run: () => act(`Merge ${name}`, () => api.merge(path, name)) },
+      { label: `Merge into ${info?.head ?? 'current'}`, run: () => mergeCurrent(name) },
+      {
+        label: 'Merge options', sub: [
+          { label: 'Always record a merge commit', run: () => mergeCurrent(name, { ff: 'no' }, `Merge ${name} (no fast-forward)`) },
+          { label: 'Fast-forward only', run: () => mergeCurrent(name, { ff: 'only' }, `Merge ${name} (fast-forward only)`) },
+          { label: 'Squash, then commit yourself', run: () => mergeCurrent(name, { squash: true }, `Squash ${name}`) },
+          'sep' as const,
+          { label: 'Strategy: ours', run: () => mergeCurrent(name, { strategy: 'ours' }, `Merge ${name} (ours)`) },
+          { label: 'Strategy: subtree', run: () => mergeCurrent(name, { strategy: 'subtree' }, `Merge ${name} (subtree)`) },
+        ],
+      },
       { label: `Rebase ${info?.head ?? 'current'} onto this`, run: () => act(`Rebase onto ${name}`, () => api.rebase(path, name)) },
     ]),
     { label: 'Create branch from here…', run: () => newBranch(name) },
@@ -388,6 +409,7 @@ export function RepoView({ path, st, upd }: { path: string; st: Settings; upd: (
     { label: 'Open repo in editor', hint: 'editor', run: () => openEditor() },
     { label: 'Toggle terminal / output', run: toggleTerm },
     { label: 'Update submodules', run: () => act('Update submodules', () => api.submoduleUpdate(path)) },
+    { label: 'Add submodule…', run: addSubmodule },
     ...remoteList.map(r => ({ label: `Push all tags to ${r.name}`, run: () => act(`Push all tags to ${r.name}`, () => rm.pushTag(path, r.name), true) })),
     { label: 'LFS: list tracked files', run: () => act('LFS files', () => api.lfsFiles(path), true) },
     { label: 'LFS: track pattern…', run: async () => { const p = await ask('Track pattern with Git LFS', { placeholder: '*.psd' }); if (p) act(`LFS track ${p}`, () => api.lfsTrack(path, p)) } },
@@ -469,6 +491,11 @@ export function RepoView({ path, st, upd }: { path: string; st: Settings; upd: (
         <Sidebar info={info} rows={rows} remoteList={remoteList} subs={subs} trees={trees} gv={gv} fetchError={fetchError}
           onReveal={revealRef} onCheckout={n => act(`Checkout ${n}`, () => api.checkout(path, n))} onDrop={onDrop} branchMenu={branchMenu} tagMenu={tagMenu}
           onRemotes={() => setShowRemotes(true)} onUpdateSubmodules={() => act('Update submodules', () => api.submoduleUpdate(path))}
+          onAddSubmodule={addSubmodule} onSyncSubmodules={() => act('Sync submodules', () => api.submoduleSync(path))}
+          subMenu={(e, dir) => menu(e, [
+            { label: 'Sync this submodule', run: () => act('Sync submodule', () => api.submoduleSync(path)) },
+            { label: 'Remove submodule…', danger: true, run: async () => { if (await confirm(`Remove the submodule at ${dir}? Its checkout is deleted and the entry is removed from .gitmodules.`, 'Remove')) act('Remove submodule', () => api.submoduleRemove(path, dir)) } },
+          ])}
           worktreeMenu={(e, dir) => menu(e, [{ label: 'Remove worktree', danger: true, run: async () => { if (await confirm(`Remove the worktree at ${dir}?`, 'Remove')) act('Remove worktree', () => api.worktreeRemove(path, dir)) } }])}
           stashMenu={(e, i) => menu(e, [
             { label: 'Apply', run: () => act('Apply stash', () => api.stashApply(path, i, false)) },

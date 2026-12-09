@@ -28,7 +28,7 @@ export type TrackerState = {
   jira?: { site: string; email: string; enabled: boolean }
   linear?: { enabled: boolean }
 }
-export const TRACKERS_KEY = 'githydra.trackers'
+const TRACKERS_KEY = 'githydra.trackers'
 
 export function parseTrackers(raw: string | null): TrackerState {
   try {

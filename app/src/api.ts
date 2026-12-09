@@ -45,7 +45,8 @@ export const api = {
   createBranch: (path: string, name: string, from: string | null, checkout: boolean) => c<string>('create_branch', { path, name, from, checkout }),
   deleteBranch: (path: string, name: string, force: boolean) => c<string>('delete_branch', { path, name, force }),
   renameBranch: (path: string, old: string, name: string) => c<string>('rename_branch', { path, old, new: name }),
-  merge: (path: string, branch: string) => c<string>('merge', { path, branch }),
+  merge: (path: string, branch: string, opts: { squash?: boolean; ff?: 'only' | 'no'; strategy?: string } = {}) =>
+    c<string>('merge', { path, branch, squash: opts.squash, ff: opts.ff, strategy: opts.strategy }),
   rebase: (path: string, onto: string) => c<string>('rebase', { path, onto }),
   rebaseInteractive: (path: string, base: string, todo: TodoItem[]) => c<string>('rebase_interactive', { path, base, todo }),
   opContinue: (path: string) => c<string>('op_continue', { path }),
@@ -57,14 +58,15 @@ export const api = {
   stashPush: (path: string, message?: string) => c<string>('stash_push', { path, message }),
   stashApply: (path: string, index: number, drop: boolean) => c<string>('stash_apply', { path, index, drop }),
   stashDrop: (path: string, index: number) => c<string>('stash_drop', { path, index }),
-  tagCreate: (path: string, name: string, sha?: string, message?: string) => c<string>('tag_create', { path, name, sha, message }),
+  tagCreate: (path: string, name: string, sha?: string, message?: string, sign?: boolean) => c<string>('tag_create', { path, name, sha, message, sign }),
   tagDelete: (path: string, name: string) => c<string>('tag_delete', { path, name }),
 
   /** remote omitted: every remote. */
   fetch: (path: string, remote?: string) => c<string>('fetch', { path, remote }),
   pull: (path: string, rebase: boolean) => c<string>('pull', { path, rebase }),
   push: (path: string, force: boolean) => c<string>('push', { path, force }),
-  clone: (url: string, dest: string) => c<string>('clone_repo', { url, dest }),
+  clone: (url: string, dest: string, opts: { depth?: number; branch?: string; subs?: boolean } = {}) =>
+    c<string>('clone_repo', { url, dest, depth: opts.depth, branch: opts.branch, subs: opts.subs }),
   init: (path: string) => c<string>('init_repo', { path }),
   remoteAdd: (path: string, name: string, url: string) => c<string>('remote_add', { path, name, url }),
 
@@ -79,7 +81,10 @@ export const api = {
   reflog: (path: string, limit: number) => c<Reflog[]>('reflog', { path, limit }),
 
   submodules: (path: string) => c<Submodule[]>('submodules', { path }),
+  submoduleAdd: (path: string, url: string, dir: string) => c<string>('submodule_add', { path, url, dir }),
   submoduleUpdate: (path: string) => c<string>('submodule_update', { path }),
+  submoduleSync: (path: string) => c<string>('submodule_sync', { path }),
+  submoduleRemove: (path: string, dir: string) => c<string>('submodule_remove', { path, dir }),
   worktrees: (path: string) => c<Worktree[]>('worktrees', { path }),
   worktreeAdd: (path: string, dir: string, branch: string) => c<string>('worktree_add', { path, dir, branch }),
   worktreeRemove: (path: string, dir: string) => c<string>('worktree_remove', { path, dir }),

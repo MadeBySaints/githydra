@@ -39,7 +39,7 @@ export function joinPoints(from: number, to: number, h: number): Pt[] {
   return [start, corner, ...quad(corner, { x: a, y: mid }, end, BEND_STEPS), { x: b, y: mid }]
 }
 
-export type RibbonOpts = {
+type RibbonOpts = {
   /** Half-width of the full-strength part, in px. */
   halfW: number
   /** Width factor (0..1) the glow narrows to at a tapered end. */

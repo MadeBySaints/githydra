@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import type { CommitRow } from './api'
 
-export type MergeSim = { supported: boolean; clean: boolean; conflicts: string[]; note: string }
+type MergeSim = { supported: boolean; clean: boolean; conflicts: string[]; note: string }
 export type MergePreviewData = {
   sim: MergeSim
   commits: { id: string; short: string; summary: string; author: string }[]

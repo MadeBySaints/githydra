@@ -1,6 +1,6 @@
 /** Geometry for the commit graph: pure, so it can be tested. */
 export const LANE_W = 22, PAD = 16, NODE_R = 11, TURN = 9
-export const LANE_COLORS = 10
+const LANE_COLORS = 10
 export const laneX = (l: number) => PAD + l * LANE_W
 /** Themes define --lane-0 … --lane-9. */
 export const laneColor = (l: number) => `var(--lane-${l % LANE_COLORS})`

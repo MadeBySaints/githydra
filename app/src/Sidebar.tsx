@@ -16,8 +16,11 @@ type Props = {
   tagMenu: (e: React.MouseEvent, name: string) => void
   stashMenu: (e: React.MouseEvent, index: number) => void
   worktreeMenu: (e: React.MouseEvent, dir: string) => void
+  subMenu: (e: React.MouseEvent, dir: string) => void
   onRemotes: () => void
   onUpdateSubmodules: () => void
+  onAddSubmodule: () => void
+  onSyncSubmodules: () => void
   children?: ReactNode
 }
 
@@ -90,8 +93,8 @@ export function Sidebar(p: Props) {
   const trees = p.trees.length > 1 ? p.trees.filter(w => filterNames([w.branch || w.path], q).length) : []
 
   return (
-    <aside className="side">
-      <div className="sb-filter"><input value={filter} placeholder="Filter branches, tags, stashes" onChange={e => setFilter(e.target.value)} onKeyDown={e => e.key === 'Escape' && setFilter('')} /></div>
+    <aside className="side" aria-label="Branches, remotes and tags">
+      <div className="sb-filter"><input value={filter} placeholder="Filter branches, tags, stashes" aria-label="Filter branches, tags and stashes" onChange={e => setFilter(e.target.value)} onKeyDown={e => e.key === 'Escape' && setFilter('')} /></div>
       {section('local', 'Local', 'laptop', local.length, tree('branch', buildTree(local), 1, 'local'))}
       {section('remote', 'Remote', 'cloud', remotes.length,
         <>
@@ -112,8 +115,8 @@ export function Sidebar(p: Props) {
         <div key={i} className="sb-row sb-leaf" style={{ paddingLeft: 24 }} title={s + '\nRight-click to apply, pop or drop'} onContextMenu={e => p.stashMenu(e, i)}><span className="sb-ico"><Icon name="stash" /></span><span className="sb-name">{s}</span></div>
       )))}
       {p.subs.length > 0 && section('subs', 'Submodules', 'box', subs.length, subs.map(s => (
-        <div key={s.name} className="sb-row sb-leaf" style={{ paddingLeft: 24 }} title={s.url}><span className="sb-ico"><Icon name="box" /></span><span className="sb-name">{s.path}</span></div>
-      )), act('Update', p.onUpdateSubmodules, 'git submodule update --init --recursive'))}
+        <div key={s.name} className="sb-row sb-leaf" style={{ paddingLeft: 24 }} title={s.url + '\nRight-click to sync or remove'} onContextMenu={e => p.subMenu(e, s.path)}><span className="sb-ico"><Icon name="box" /></span><span className="sb-name">{s.path}</span></div>
+      )), <>{act('Add', p.onAddSubmodule, 'Add a submodule')}{act('Update', p.onUpdateSubmodules, 'git submodule update --init --recursive')}{act('Sync', p.onSyncSubmodules, 'git submodule sync --recursive')}</>)}
       {p.trees.length > 1 && section('trees', 'Worktrees', 'folder', trees.length, trees.map(w => (
         <div key={w.path} className="sb-row sb-leaf" style={{ paddingLeft: 24 }} title={w.path} onContextMenu={e => w.path !== p.trees[0].path && p.worktreeMenu(e, w.path)}><span className="sb-ico"><Icon name="folder" /></span><span className="sb-name">{w.branch || w.path}</span></div>
       )))}

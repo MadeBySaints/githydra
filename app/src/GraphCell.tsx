@@ -25,7 +25,7 @@ export function useRowHeight(): number {
 /** Default half-widths of the three stacked glow ribbons, widest first. Themes override them with
  *  `--glow-w0..2` and set the opacities, so the light can spread further on a light background
  *  without rebuilding the geometry. */
-export const GLOW_W = [5.4, 3.6, 2.4]
+const GLOW_W = [5.4, 3.6, 2.4]
 
 const readGlowWidths = (): number[] => {
   if (typeof document === 'undefined') return GLOW_W

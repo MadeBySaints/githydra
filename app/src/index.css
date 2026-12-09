@@ -140,7 +140,8 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--gold2); }
 .busy { color: var(--gold); font-size: 12px; margin-right: 10px; }
 .opbar { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 14px; background: #2f2410; border-bottom: 1px solid var(--gold2); color: var(--gold); }
 .menu { position: fixed; z-index: 50; min-width: 210px; padding: 4px; background: var(--panel2); border: 1px solid var(--line2); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
-.menu-item { padding: 6px 12px; border-radius: 6px; cursor: pointer; } .menu-item:hover { background: var(--panel3); }
+.menu-item { padding: 6px 12px; border-radius: 6px; cursor: pointer; display: flex; align-items: center; gap: 8px; } .menu-item:hover { background: var(--panel3); }
+.menu-item .menu-more { margin-left: auto; opacity: .7; }
 .menu-item.danger { color: var(--bad); } .menu-sep { height: 1px; background: var(--line); margin: 4px 0; }
 .overlay { position: fixed; inset: 0; z-index: 40; background: rgba(5,4,10,.6); display: grid; place-items: center; } .overlay.top { place-items: start center; padding-top: 12vh; }
 .modal { width: 440px; max-width: 92vw; max-height: 86vh; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 18px; background: var(--panel); border: 1px solid var(--line2); border-radius: var(--radius); box-shadow: 0 20px 60px rgba(0,0,0,.6); }
@@ -176,6 +177,7 @@ input:focus, textarea:focus, select:focus { outline: 1px solid var(--gold2); }
 
 /* viewx: graph, diff, editor, previews */
 .vx-list { position: relative; }
+.vx-list:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
 .vx-drop { outline: 2px dashed var(--gold); outline-offset: -2px; background: rgba(242,195,91,.12); }
 .vx-eye { margin-left: auto; background: none; border: 0; color: var(--violet); cursor: pointer; font-size: 12px; padding: 0 2px; line-height: 1; }
 .vx-eye.off { color: var(--faint); }

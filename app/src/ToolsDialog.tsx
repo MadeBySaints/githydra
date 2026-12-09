@@ -5,7 +5,7 @@ import { CleanPanel, HooksPanel, IgnorePanel } from './ToolsFiles'
 import { ItemsPanel } from './ToolsMsg'
 import { NotesPanel, PatchesPanel, SigningPanel } from './ToolsGit'
 
-export const TOOL_TABS = ['gitflow', 'bisect', 'hooks', 'clean', 'ignore', 'templates', 'snippets', 'notes', 'patches', 'signing'] as const
+const TOOL_TABS = ['gitflow', 'bisect', 'hooks', 'clean', 'ignore', 'templates', 'snippets', 'notes', 'patches', 'signing'] as const
 export type ToolTab = (typeof TOOL_TABS)[number]
 
 export function ToolsDialog({ path, initial = 'gitflow', onClose, onChanged }: { path: string; initial?: ToolTab; onClose: () => void; onChanged: () => void }) {

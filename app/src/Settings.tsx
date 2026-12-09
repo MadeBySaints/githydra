@@ -51,7 +51,7 @@ export function loadSettings(): Settings {
     }
   } catch { return { ...DEFAULTS, graphCols: { ...DEFAULT_COLS }, graphFields: { ...DEFAULT_FIELDS } } }
 }
-export function applySettings(s: Settings) {
+function applySettings(s: Settings) {
   const r = document.documentElement
   r.dataset.theme = s.theme
   r.style.setProperty('--fs', s.fontSize + 'px')

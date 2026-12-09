@@ -19,6 +19,9 @@ export function CloneDialog({ onOpen, onClose }: { onOpen: (path: string) => voi
   const [repos, setRepos] = useState<RemoteRepo[] | null>(null)
   const [filter, setFilter] = useState('')
   const [busy, setBusy] = useState('')
+  const [depth, setDepth] = useState('')
+  const [branch, setBranch] = useState('')
+  const [subs, setSubs] = useState(false)
 
   const host = tab === 'github' ? 'github.com' : tab === 'bitbucket' ? 'bitbucket.org' : tab === 'azure' ? 'dev.azure.com' : tab === 'gitlab' ? (hostOf(base) || 'gitlab.com') : tab === 'forgejo' ? hostOf(base) : ''
   useEffect(() => { setRepos(null); if (host) api.tokenHas(host).then(setHasToken).catch(() => setHasToken(false)) }, [host])
@@ -35,12 +38,13 @@ export function CloneDialog({ onOpen, onClose }: { onOpen: (path: string) => voi
       setRepos(tab === 'github' || tab === 'forgejo' ? await api.listRepos(tab, base) : await hx.listRepos(tab as Provider, base))
     } catch (x) { toast(String(x), 'err') } finally { setBusy('') }
   }
+  const cloneOpts = () => ({ depth: depth.trim() && Number(depth) > 0 ? Number(depth) : undefined, branch: branch.trim() || undefined, subs })
   const clone = async (cloneUrl: string, name: string) => {
     const parent = await api.pickFolder('Choose where to clone')
     if (!parent) return
     const dest = parent.replace(/[\\/]+$/, '') + sep(parent) + name
     setBusy(`Cloning ${name}…`)
-    try { await api.clone(cloneUrl, dest); onOpen(dest); onClose() } catch (x) { toast(String(x), 'err') } finally { setBusy('') }
+    try { await api.clone(cloneUrl, dest, cloneOpts()); onOpen(dest); onClose() } catch (x) { toast(String(x), 'err') } finally { setBusy('') }
   }
   const nameFromUrl = (u: string) => u.replace(/\/+$/, '').split(/[/:]/).pop()!.replace(/\.git$/, '') || 'repo'
 
@@ -55,6 +59,20 @@ export function CloneDialog({ onOpen, onClose }: { onOpen: (path: string) => voi
         <input autoFocus placeholder="https://example.com/user/repo.git" value={url} onChange={e => setUrl(e.target.value)} />
         <div className="row"><button className="btn" disabled={!url.trim() || !!busy} style={{ width: 'auto', margin: 0, padding: '7px 18px' }}
           onClick={() => clone(url.trim(), nameFromUrl(url))}>Choose folder & clone</button></div>
+        <details className="faint"><summary>Clone options</summary>
+          <div className="row" style={{ justifyContent: 'flex-start', flexWrap: 'wrap' }}>
+            <label className="faint" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>Shallow depth
+              <input style={{ width: 90 }} type="number" min={1} placeholder="full" value={depth} onChange={e => setDepth(e.target.value)} />
+            </label>
+            <label className="faint" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>Branch
+              <input style={{ width: 140 }} placeholder="default" value={branch} onChange={e => setBranch(e.target.value)} />
+            </label>
+            <label className="faint" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <input type="checkbox" checked={subs} onChange={e => setSubs(e.target.checked)} /> Include submodules
+            </label>
+          </div>
+          <p className="faint">Depth 1 fetches only the latest commit. Your options also apply to the provider tabs.</p>
+        </details>
         <p className="faint">For private repos, add an access token under the GitHub or Forgejo tab first. SSH URLs use your own SSH keys.</p>
       </>}
 

@@ -37,7 +37,7 @@ export type Glide = {
   off: number
 }
 
-export type SpanPlan = {
+type SpanPlan = {
   /** start row → target lane → the branch that borrows rows below */
   long: Map<number, Map<number, Glide>>
   /** row → glides that started above and cross this row */

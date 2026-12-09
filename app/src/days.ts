@@ -85,7 +85,7 @@ function seek(off: number[], y: number): number {
   return lo
 }
 
-export type EntryWin = { start: number; end: number; padTop: number; padBottom: number }
+type EntryWin = { start: number; end: number; padTop: number; padBottom: number }
 
 /**
  * Window over entries of mixed height. `end` is exclusive. Same contract as `windowRange`,

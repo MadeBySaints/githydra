@@ -1,6 +1,6 @@
 /** Parse a unified diff and build partial patches for hunk / line staging. */
 export type Hunk = { header: string; lines: string[] }
-export type ParsedDiff = { head: string[]; hunks: Hunk[] }
+type ParsedDiff = { head: string[]; hunks: Hunk[] }
 
 export function parseDiff(text: string): ParsedDiff {
   const head: string[] = []

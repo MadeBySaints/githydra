@@ -86,7 +86,7 @@ export function pairSideBySide(header: string, lines: string[]): SbsRow[] {
 }
 
 // ---- misc ----
-export const IMAGE_EXT = /\.(png|jpe?g|gif|webp|svg|bmp|ico)$/i
+const IMAGE_EXT = /\.(png|jpe?g|gif|webp|svg|bmp|ico)$/i
 export const isImagePath = (p: string) => IMAGE_EXT.test(p)
 
 /** Split "origin/main" into remote + branch. */

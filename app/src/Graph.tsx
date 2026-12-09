@@ -106,6 +106,8 @@ export type LineProps = {
 export function CommitLine({ row: r, gw, h, plan, stat, selected, onSelect, onMenu, dragRow, dropRef }: LineProps) {
   return (
     <div style={{ ...lane(r.lane), ...leadEnd(r) }}
+      id={'commit-' + r.id}
+      role="option" aria-selected={selected}
       className={'commit-row' + (isMerge(r) ? ' merge' : '') + (selected ? ' selected' : '')}
       onMouseDown={e => { if (e.shiftKey) e.preventDefault() }}
       onClick={e => onSelect(r.id, e)} onContextMenu={e => onMenu(e, r)} {...dragRow?.(r)}>
@@ -161,6 +163,21 @@ export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeed
   const vis = rows.slice(start, end)
   const stats = useStats(vis.map(r => r.id), loadStats)
 
+  /** Arrow keys move the selection without needing a tab stop per row; the list itself is the tab stop. */
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const keys = ['ArrowDown', 'ArrowUp', 'Home', 'End']
+    if (!keys.includes(e.key) || !rows.length) return
+    e.preventDefault()
+    const at = Math.max(0, rows.findIndex(r => r.id === selected))
+    const i = e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1
+      : Math.max(0, Math.min(rows.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))
+    const r = rows[i]
+    if (!r) return
+    onSelect(r.id, { ctrlKey: false, metaKey: false, shiftKey: false } as unknown as React.MouseEvent)
+    const sc = box.current?.closest('.graph') as HTMLElement | null
+    sc?.scrollTo({ top: i * height.current - sc.clientHeight / 2 })
+  }
+
   // Planned over every loaded row, not just the visible slice: a branch that starts above the
   // viewport still owns the lane the visible rows must leave out, and a plan that changed with
   // scrolling would make the lane flicker in and out as rows left the window.
@@ -190,14 +207,15 @@ export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeed
   return (
     <div ref={wrap} className="vx-gwrap">
       {wip && <WipRow wip={wip} gw={gw} h={h} />}
-      <div ref={box} className="vx-list">
-        <div style={{ height: start * h }} />
+      <div ref={box} className="vx-list" role="listbox" aria-label="Commit history" tabIndex={0}
+        aria-activedescendant={selected ? `commit-${selected}` : undefined} onKeyDown={onKeyDown}>
+        <div role="presentation" style={{ height: start * h }} />
         {vis.map((r, i) => (
           <CommitLine key={r.id} row={r} gw={gw} h={h} plan={rowPlan(start + i)} stat={stats.get(r.id)}
             selected={picked?.length ? !!picked.includes(r.id) : r.id === selected}
             onSelect={onSelect} onMenu={onMenu} dragRow={dragRow} dropRef={dropRef} />
         ))}
-        <div style={{ height: Math.max(0, rows.length - end) * h }} />
+        <div role="presentation" style={{ height: Math.max(0, rows.length - end) * h }} />
       </div>
       {gw > 0 && <svg className="vx-glow-layer" width={gw} height={bandH}
         style={{ left: gx, top: bandTop, width: gw, height: bandH }}>
@@ -261,7 +279,7 @@ export const dropProps = (target: DropTarget, onDrop: (p: DragPayload, t: DropTa
   },
 })
 
-export type DropCtx = {
+type DropCtx = {
   confirm: (message: string, ok?: string) => Promise<boolean>
   preview: (source: string, target: string, kind: 'merge' | 'rebase') => void
   pushBranch: (branch: string, remoteRef: string) => void

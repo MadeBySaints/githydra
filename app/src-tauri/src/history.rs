@@ -121,21 +121,51 @@ fn escape_glob(q: &str) -> String {
 }
 
 /// Search all branches, remotes and tags. `mode`: message | author | file (name contains) | content (text added or removed).
+/// `regex` switches message/author/content from a literal string to a POSIX extended regex.
+/// `filter` narrows any mode except `file` to paths matching it (case-insensitive substring).
 #[tauri::command(async)]
-pub fn search_history(path: String, query: String, mode: String) -> Res<Vec<CommitRow>> {
+pub fn search_history(path: String, query: String, mode: String, regex: Option<bool>, filter: Option<String>) -> Res<Vec<CommitRow>> {
     let q = query.trim();
     if q.is_empty() {
         return Ok(vec![]);
     }
+    // A pattern beginning with `-` would be read as an option by git.
+    if q.starts_with('-') {
+        return Err("A search cannot start with -".into());
+    }
+    let rx = regex.unwrap_or(false);
     let limit = SEARCH_LIMIT.to_string();
     let mut args: Vec<String> = ["log", "--branches", "--tags", "--remotes", "HEAD", ROW_FORMAT, "-n", &limit].iter().map(|s| s.to_string()).collect();
-    let mut spec = None;
+    let mut spec: Vec<String> = vec![];
     match mode.as_str() {
-        "message" => args.extend(["-i".into(), "-F".into(), format!("--grep={q}")]),
-        "author" => args.extend(["-i".into(), "-F".into(), format!("--author={q}")]),
-        "content" => args.push(format!("-S{q}")),
-        "file" => spec = Some(format!(":(icase)*{}*", escape_glob(q))),
+        "message" => {
+            args.push("-i".into());
+            args.push(if rx { "-E".into() } else { "-F".into() });
+            args.push(format!("--grep={q}"));
+        }
+        "author" => {
+            args.push("-i".into());
+            args.push(if rx { "-E".into() } else { "-F".into() });
+            args.push(format!("--author={q}"));
+        }
+        "content" => {
+            if rx {
+                args.push("-E".into());
+            }
+            args.push(format!("-S{q}"));
+        }
+        "file" => spec.push(format!(":(icase)*{}*", escape_glob(q))),
         _ => return Err("Unknown search mode".into()),
+    }
+    if mode != "file" {
+        if let Some(f) = filter.map(|f| f.trim().to_string()).filter(|f| !f.is_empty()) {
+            if f.starts_with('-') || f.contains("..") {
+                return Err("Enter a path inside the repository".into());
+            }
+            // Without `glob` magic, `*` matches across `/`, so a bare substring finds a file
+            // inside a directory as well as one at the root.
+            spec.push(format!(":(icase)*{}*", escape_glob(&f)));
+        }
     }
     args.push("--".into());
     args.extend(spec);
@@ -233,14 +263,36 @@ pub(crate) mod tests {
         git(&p, &["checkout", "-q", "-b", "side"]).unwrap();
         commit_file(&p, &dir, "side.txt", "x\n", "side work");
         git(&p, &["checkout", "-q", "main"]).unwrap();
-        let find = |q: &str, m: &str| search_history(p.clone(), q.into(), m.into()).unwrap().into_iter().map(|r| r.summary).collect::<Vec<_>>();
+        let find = |q: &str, m: &str| search_history(p.clone(), q.into(), m.into(), None, None).unwrap().into_iter().map(|r| r.summary).collect::<Vec<_>>();
         assert_eq!(find("[v1]", "message"), ["Add readme [v1]"]);
         assert_eq!(find("SIDE", "message"), ["side work"], "other branches are searched");
         assert_eq!(find("tess", "author").len(), 3);
         assert_eq!(find("readme", "file"), ["Add readme [v1]"]);
         assert_eq!(find("needle", "content"), ["code"]);
-        assert!(find("--all", "message").is_empty());
-        assert!(search_history(p.clone(), "x".into(), "nope".into()).is_err());
+        // A query that looks like an option is refused rather than passed to git.
+        assert!(search_history(p.clone(), "--all".into(), "message".into(), None, None).is_err());
+        assert!(search_history(p.clone(), "x".into(), "nope".into(), None, None).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn search_regex_and_path_filter() {
+        let (p, dir) = init("searchrx");
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::create_dir_all(dir.join("docs")).unwrap();
+        commit_file(&p, &dir, "src/main.rs", "fn main() {}\n", "fix #12 in code");
+        commit_file(&p, &dir, "docs/readme.md", "text\n", "fix docs");
+        let run = |q: &str, rx: bool, f: Option<&str>| {
+            search_history(p.clone(), q.into(), "message".into(), Some(rx), f.map(str::to_string)).unwrap().into_iter().map(|r| r.summary).collect::<Vec<_>>()
+        };
+        assert_eq!(run("fix", false, None).len(), 2);
+        // A regex can anchor and use classes; a fixed search cannot.
+        assert_eq!(run("^fix #[0-9]+ in", true, None), ["fix #12 in code"]);
+        assert_eq!(run("fix #[0-9]+", false, None).len(), 0);
+        // The path filter narrows to a directory, and a path that escapes is refused.
+        assert_eq!(run("^fix", true, Some("src/")), ["fix #12 in code"]);
+        assert_eq!(run("^fix", true, Some("docs")), ["fix docs"]);
+        assert!(search_history(p, "^fix".into(), "message".into(), Some(true), Some("..".into())).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

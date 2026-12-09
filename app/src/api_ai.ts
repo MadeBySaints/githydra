@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core'
 import type { AiConfig, AiProvider } from './ailogic'
 
 export type AiText = { text: string; note: string }
-export type AiPr = { title: string; body: string; note: string }
+type AiPr = { title: string; body: string; note: string }
 
 const cfg = (c: AiConfig) => ({ provider: c.provider, model: c.model.trim(), baseUrl: c.baseUrl.trim() })
 

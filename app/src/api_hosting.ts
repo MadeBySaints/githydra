@@ -10,7 +10,7 @@ export type Review = { author: string; state: 'approved' | 'changes_requested' |
 export type Check = { name: string; state: 'success' | 'failure' | 'pending' | 'neutral'; url: string }
 export type CiStatus = { overall: 'success' | 'failure' | 'pending' | 'neutral' | 'none'; checks: Check[] }
 export type DeviceStart = { device_code: string; user_code: string; verification_uri: string; interval: number; expires_in: number }
-export type DevicePoll = { status: 'pending' | 'slow_down' | 'done' | 'error'; message: string }
+type DevicePoll = { status: 'pending' | 'slow_down' | 'done' | 'error'; message: string }
 export type Account = { kind: Provider; host: string; org?: string; clientId?: string }
 export type LpItem = { kind: 'pr' | 'review' | 'issue'; provider: Provider; host: string; repo: string; number: number; title: string; url: string; updated: string; author: string }
 export type LaunchpadData = { items: LpItem[]; repos: RemoteRepo[]; errors: string[] }
@@ -28,6 +28,9 @@ export const hx = {
   prReviews: (path: string, number: number) => c<Review[]>('pr_reviews', { path, number }),
   prCreate: (path: string, title: string, body: string, head: string, base: string, draft: boolean) => c<Pr>('pr_create', { path, title, body, head, base, draft }),
   prComment: (path: string, number: number, body: string) => c<void>('pr_comment', { path, number, body }),
+  /** Records a review verdict. `request-changes` is refused by providers that have no such call. */
+  prReview: (path: string, number: number, verdict: 'approve' | 'request-changes' | 'comment', body: string) =>
+    c<void>('pr_review', { path, number, verdict, body }),
   prMerge: (path: string, number: number, method: 'merge' | 'squash' | 'rebase') => c<string>('pr_merge', { path, number, method }),
   prClose: (path: string, number: number) => c<void>('pr_close', { path, number }),
   issueList: (path: string, state: 'open' | 'closed' | 'all') => c<Issue[]>('issue_list', { path, state }),

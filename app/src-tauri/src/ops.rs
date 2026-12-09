@@ -57,10 +57,43 @@ pub fn rename_branch(path: String, old: String, new: String) -> Res<String> {
     git(&path, &["branch", "-m", &old, &new])
 }
 
+/// `git merge`, with the choices the command line leaves to flags.
+///
+/// `ff`: `"only"` refuses a merge commit, `"no"` always records one, empty uses git's default.
+/// `strategy`: an ort/recursive/ours/subtree-style strategy name, passed through to `-s`.
+/// `squash`: stages the merge result without committing, so the caller still has to commit.
+fn merge_args(branch: &str, squash: bool, ff: Option<&str>, strategy: Option<&str>) -> Res<Vec<String>> {
+    let mut args = vec![s("merge")];
+    match ff {
+        None | Some("") => {}
+        Some("only") => args.push(s("--ff-only")),
+        Some("no") => args.push(s("--no-ff")),
+        Some(x) => return Err(format!("Unknown fast-forward mode: {x}")),
+    }
+    if squash {
+        args.push(s("--squash"));
+    } else {
+        // A squash never creates a commit, so `--no-edit` would be meaningless there.
+        args.push(s("--no-edit"));
+    }
+    if let Some(st) = strategy.filter(|x| !x.trim().is_empty()) {
+        // Strategy names are plain words (`ort`, `subtree`, ...). Refuse anything that could
+        // become a second argument.
+        if !st.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '+') {
+            return Err(format!("Unknown merge strategy: {st}"));
+        }
+        args.extend([s("-s"), s(st)]);
+    }
+    args.push(s(branch));
+    Ok(args)
+}
+
 #[tauri::command(async)]
-pub fn merge(path: String, branch: String) -> Res<String> {
+pub fn merge(path: String, branch: String, squash: Option<bool>, ff: Option<String>, strategy: Option<String>) -> Res<String> {
     valid_ref(&branch)?;
-    git(&path, &["merge", "--no-edit", &branch])
+    let args = merge_args(&branch, squash.unwrap_or(false), ff.as_deref(), strategy.as_deref())?;
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    git(&path, &refs)
 }
 
 #[tauri::command(async)]
@@ -161,10 +194,17 @@ pub fn stash_drop(path: String, index: usize) -> Res<String> {
 }
 
 #[tauri::command(async)]
-pub fn tag_create(path: String, name: String, sha: Option<String>, message: Option<String>) -> Res<String> {
+pub fn tag_create(path: String, name: String, sha: Option<String>, message: Option<String>, sign: Option<bool>) -> Res<String> {
     valid_ref(&name)?;
     let sha = sha.unwrap_or_else(|| "HEAD".into());
-    match message.filter(|m| !m.trim().is_empty()) {
+    valid_ref(&sha)?;
+    let message = message.filter(|m| !m.trim().is_empty());
+    if sign.unwrap_or(false) {
+        // git can only sign an annotated tag, so it needs a message.
+        let m = message.ok_or_else(|| "A signed tag needs a message. Add one, or clear Sign.".to_string())?;
+        return git(&path, &["tag", "-s", &name, &sha, "-m", &m]);
+    }
+    match message {
         Some(m) => git(&path, &["tag", "-a", &name, &sha, "-m", &m]),
         None => git(&path, &["tag", &name, &sha]),
     }
@@ -212,16 +252,37 @@ pub fn push(path: String, force: bool) -> Res<String> {
     run(&path, with_auth(&path, &remote, &args), None, vec![])
 }
 
-#[tauri::command(async)]
-pub fn clone_repo(url: String, dest: String) -> Res<String> {
+/// Arguments for `git clone`, so the flag handling can be tested without a network.
+fn clone_args(url: &str, dest: &str, depth: Option<u32>, branch: Option<&str>, subs: bool) -> Res<Vec<String>> {
     if !(url.starts_with("https://") || url.starts_with("http://") || url.starts_with("git@") || url.starts_with("ssh://")) {
         return Err("Enter an https:// or SSH repository URL".into());
     }
+    let mut args = vec![s("clone")];
+    if let Some(d) = depth.filter(|d| *d > 0) {
+        if d > 1_000_000 {
+            return Err("Depth looks wrong".into());
+        }
+        args.extend([s("--depth"), d.to_string()]);
+    }
+    if let Some(b) = branch.map(str::trim).filter(|b| !b.is_empty()) {
+        valid_ref(b)?;
+        args.extend([s("--branch"), s(b)]);
+    }
+    if subs {
+        args.push(s("--recurse-submodules"));
+    }
+    args.extend([s("--"), s(url), s(dest)]);
+    Ok(args)
+}
+
+#[tauri::command(async)]
+pub fn clone_repo(url: String, dest: String, depth: Option<u32>, branch: Option<String>, subs: Option<bool>) -> Res<String> {
     let parent = std::path::Path::new(&dest).parent().ok_or("bad destination")?;
+    let args = clone_args(&url, &dest, depth, branch.as_deref(), subs.unwrap_or(false))?;
     std::fs::create_dir_all(parent).map_err(|x| x.to_string())?;
-    let mut args = auth_args(&url);
-    args.extend([s("clone"), s("--"), url, dest.clone()]);
-    run(&s(parent.to_str().unwrap_or(".")), args, None, vec![])?;
+    let mut full = auth_args(&url);
+    full.extend(args);
+    run(&s(parent.to_str().unwrap_or(".")), full, None, vec![])?;
     Ok(dest)
 }
 
@@ -396,12 +457,26 @@ pub struct BlameLine {
     text: String,
 }
 
+/// `git blame` arguments. A repo that carries `.git-blame-ignore-revs` (the usual convention for
+/// skipping reformat commits) is honoured automatically; without it blame is unchanged.
+fn blame_args(file: &str, ignore_file: bool) -> Vec<String> {
+    let mut a = vec![s("blame"), s("--line-porcelain")];
+    if ignore_file {
+        a.extend([s("--ignore-revs-file"), s(".git-blame-ignore-revs")]);
+    }
+    a.extend([s("--"), s(file)]);
+    a
+}
+
 #[tauri::command(async)]
 pub fn blame(path: String, file: String) -> Res<Vec<BlameLine>> {
     if file.starts_with('-') {
         return Err("bad path".into());
     }
-    let out = git(&path, &["blame", "--line-porcelain", "--", &file])?;
+    let ignore = std::path::Path::new(&path).join(".git-blame-ignore-revs").is_file();
+    let args = blame_args(&file, ignore);
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    let out = git(&path, &refs)?;
     Ok(parse_blame(&out))
 }
 
@@ -488,6 +563,52 @@ pub fn submodule_update(path: String) -> Res<String> {
     git(&path, &["submodule", "update", "--init", "--recursive"])
 }
 
+/// A submodule path is repo-relative. Refuse anything that could escape the repo or look like a flag.
+fn sub_path(dir: &str) -> Res<&str> {
+    let d = dir.trim();
+    if d.is_empty() || d.starts_with('-') || d.contains("..") || std::path::Path::new(d).is_absolute() {
+        return Err("Enter the submodule path inside the repository, like vendor/lib".into());
+    }
+    Ok(d)
+}
+
+#[tauri::command(async)]
+pub fn submodule_add(path: String, url: String, dir: String) -> Res<String> {
+    let url = url.trim();
+    if url.is_empty() || url.starts_with('-') {
+        return Err("Enter the submodule's repository URL".into());
+    }
+    let d = sub_path(&dir)?;
+    let mut args: Vec<String> = vec![];
+    if url.starts_with("file://") {
+        // git blocks the file transport by default because a *repository* could otherwise make a
+        // clone reach into the local disk. Adding a local submodule by hand is the user's own
+        // choice, so allow it for this one command only.
+        args.extend([s("-c"), s("protocol.file.allow=always")]);
+    }
+    args.extend([s("submodule"), s("add"), s("--"), s(url), s(d)]);
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    git(&path, &refs)
+}
+
+#[tauri::command(async)]
+pub fn submodule_sync(path: String) -> Res<String> {
+    git(&path, &["submodule", "sync", "--recursive"])
+}
+
+/// Unregister a submodule: deinit, remove from the index and `.gitmodules`, drop the cached clone.
+#[tauri::command(async)]
+pub fn submodule_remove(path: String, dir: String) -> Res<String> {
+    let d = sub_path(&dir)?;
+    // deinit first, otherwise rm refuses to delete a checked-out submodule.
+    let _ = git(&path, &["submodule", "deinit", "-f", "--", d]);
+    git(&path, &["rm", "-f", "--", d])?;
+    if let Ok(r) = repo(&path) {
+        let _ = std::fs::remove_dir_all(r.path().join("modules").join(d));
+    }
+    Ok(format!("Removed submodule {d}"))
+}
+
 #[derive(Serialize)]
 pub struct Worktree {
     path: String,
@@ -568,7 +689,7 @@ mod tests {
         checkout(p.clone(), "main".into()).unwrap();
         commit_file(&p, &dir, "f.txt", "main\n", "main change");
 
-        let err = merge(p.clone(), "feat".into()).unwrap_err();
+        let err = merge(p.clone(), "feat".into(), None, None, None).unwrap_err();
         assert!(err.contains("CONFLICT"), "{err}");
         assert_eq!(state_cmd(&p).unwrap(), "merge");
         resolve_side(p.clone(), "f.txt".into(), "theirs".into()).unwrap();
@@ -581,7 +702,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(dir.join("f.txt")).unwrap().trim(), "main");
 
         // merge + abort
-        merge(p.clone(), "feat".into()).unwrap_err();
+        merge(p.clone(), "feat".into(), None, None, None).unwrap_err();
         op_abort(p.clone()).unwrap();
         assert!(state_cmd(&p).is_err());
         let _ = std::fs::remove_dir_all(&dir);
@@ -603,9 +724,11 @@ mod tests {
         assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap().lines().count(), 10);
 
         // tags
-        tag_create(p.clone(), "v1".into(), None, Some("release".into())).unwrap();
+        tag_create(p.clone(), "v1".into(), None, Some("release".into()), None).unwrap();
         assert!(git(&p, &["tag"]).unwrap().contains("v1"));
         tag_delete(p.clone(), "v1".into()).unwrap();
+        // a signed tag without a message is a usage error, not a silent lightweight tag
+        assert!(tag_create(p.clone(), "v2".into(), None, None, Some(true)).unwrap_err().contains("message"));
 
         // hunk staging: change lines 1 and 10 -> two hunks; stage only the first via a hand-built patch
         std::fs::write(dir.join("a.txt"), "ONE\n2\n3\n4\n5\n6\n7\n8\n9\nTEN\n").unwrap();
@@ -657,7 +780,7 @@ mod tests {
         let dest = std::env::temp_dir().join(format!("githydra-clone-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dest);
         // local-path clone is refused by the URL check; use a file:// URL via git directly for the push path
-        assert!(clone_repo(src.clone(), dest.to_string_lossy().to_string()).is_err());
+        assert!(clone_repo(src.clone(), dest.to_string_lossy().to_string(), None, None, None).is_err());
         git(&src, &["config", "receive.denyCurrentBranch", "ignore"]).unwrap();
         let dp = dest.to_string_lossy().to_string();
         std::fs::create_dir_all(dest.parent().unwrap()).unwrap();
@@ -670,5 +793,97 @@ mod tests {
         pull(dp.clone(), false).unwrap();
         let _ = std::fs::remove_dir_all(&dest);
         let _ = std::fs::remove_dir_all(&sdir);
+    }
+
+    #[test]
+    fn merge_options_ff_squash_and_strategy() {
+        let (p, dir) = init("mergeopts");
+        commit_file(&p, &dir, "a.txt", "base\n", "base");
+        create_branch(p.clone(), "feat".into(), None, true).unwrap();
+        commit_file(&p, &dir, "b.txt", "feat\n", "feat");
+        checkout(p.clone(), "main".into()).unwrap();
+        commit_file(&p, &dir, "c.txt", "main\n", "main");
+
+        // --no-ff always records a merge commit, even when a fast-forward was possible.
+        merge(p.clone(), "feat".into(), None, Some("no".into()), None).unwrap();
+        assert_eq!(git(&p, &["rev-list", "--parents", "-n", "1", "HEAD"]).unwrap().split_whitespace().count(), 3);
+
+        // Diverge main from a side branch, then refuse the merge with --ff-only.
+        let at = git(&p, &["rev-parse", "HEAD"]).unwrap();
+        create_branch(p.clone(), "side".into(), Some(at), true).unwrap();
+        commit_file(&p, &dir, "d.txt", "side\n", "side");
+        checkout(p.clone(), "main".into()).unwrap();
+        commit_file(&p, &dir, "e.txt", "main\n", "diverge");
+        assert!(merge(p.clone(), "side".into(), None, Some("only".into()), None).unwrap_err().contains("fast-forward"));
+
+        // Squash stages the change and leaves HEAD alone.
+        let head = git(&p, &["rev-parse", "HEAD"]).unwrap();
+        merge(p.clone(), "side".into(), Some(true), None, None).unwrap();
+        assert_eq!(git(&p, &["rev-parse", "HEAD"]).unwrap(), head);
+        assert!(git(&p, &["diff", "--cached", "--name-only"]).unwrap().contains("d.txt"));
+        git(&p, &["reset", "--hard", "-q"]).unwrap();
+
+        // Argument building: a strategy is passed through, a flag-shaped one is refused.
+        let a = merge_args("feat", false, Some("no"), Some("ours")).unwrap();
+        assert!(a.windows(2).any(|w| w[0] == "-s" && w[1] == "ours"));
+        assert_eq!(a.last().map(String::as_str), Some("feat"));
+        assert!(merge_args("feat", false, None, Some("--upload-pack=x")).is_err());
+        assert!(merge_args("feat", false, Some("sometimes"), None).is_err());
+        assert!(!merge_args("feat", true, None, None).unwrap().iter().any(|a| a == "--no-edit"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn clone_flags_and_limits() {
+        let a = clone_args("https://h/x.git", "C:/tmp/x", Some(1), Some("dev"), true).unwrap();
+        assert!(a.windows(2).any(|w| w[0] == "--depth" && w[1] == "1"));
+        assert!(a.windows(2).any(|w| w[0] == "--branch" && w[1] == "dev"));
+        assert!(a.iter().any(|x| x == "--recurse-submodules"));
+        let tail: Vec<&str> = a[a.len() - 3..].iter().map(String::as_str).collect();
+        assert_eq!(tail, ["--", "https://h/x.git", "C:/tmp/x"]);
+        // A full clone has no extra flags, and bad input never reaches git.
+        assert_eq!(clone_args("https://h/x.git", "d", None, None, false).unwrap().len(), 4);
+        assert_eq!(clone_args("https://h/x.git", "d", Some(0), None, false).unwrap().len(), 4);
+        assert!(clone_args("ftp://h/x.git", "d", None, None, false).is_err());
+        assert!(clone_args("https://h/x.git", "d", None, Some("--upload-pack=x"), false).is_err());
+        assert!(clone_args("https://h/x.git", "d", Some(9_000_000), None, false).is_err());
+    }
+
+    #[test]
+    fn blame_respects_the_ignore_file() {
+        let args = blame_args("a.txt", false);
+        let plain: Vec<&str> = args.iter().map(String::as_str).collect();
+        assert_eq!(plain, ["blame", "--line-porcelain", "--", "a.txt"]);
+        let ignored = blame_args("a.txt", true);
+        assert!(ignored.windows(2).any(|w| w[0] == "--ignore-revs-file" && w[1] == ".git-blame-ignore-revs"));
+        assert_eq!(ignored.last().map(String::as_str), Some("a.txt"));
+        // A repo with the file still blames, and a missing file changes nothing.
+        let (p, dir) = init("blameignore");
+        commit_file(&p, &dir, "a.txt", "one\ntwo\n", "first");
+        std::fs::write(dir.join(".git-blame-ignore-revs"), format!("{}\n", git(&p, &["rev-parse", "HEAD"]).unwrap())).unwrap();
+        assert_eq!(blame(p.clone(), "a.txt".into()).unwrap().len(), 2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn submodule_add_sync_and_remove() {
+        let (lib, libdir) = init("sublib");
+        commit_file(&lib, &libdir, "lib.txt", "x\n", "lib");
+        let (p, dir) = init("super");
+        commit_file(&p, &dir, "a.txt", "a\n", "a");
+        let url = format!("file:///{}", lib.replace('\\', "/"));
+        submodule_add(p.clone(), url, "vendor/lib".into()).unwrap();
+        assert!(std::fs::read_to_string(dir.join(".gitmodules")).unwrap().contains("vendor/lib"));
+        assert_eq!(submodules(p.clone()).unwrap().len(), 1);
+        submodule_sync(p.clone()).unwrap();
+        submodule_remove(p.clone(), "vendor/lib".into()).unwrap();
+        assert!(submodules(p.clone()).unwrap().is_empty());
+        assert!(!dir.join("vendor/lib").exists());
+        // Paths that could leave the repo or look like flags are refused.
+        assert!(submodule_add(p.clone(), "https://x/y".into(), "../escape".into()).is_err());
+        assert!(submodule_remove(p.clone(), "C:/Windows".into()).is_err());
+        assert!(submodule_remove(p, "vendor/none".into()).is_err());
+        let _ = std::fs::remove_dir_all(&libdir);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

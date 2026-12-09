@@ -55,7 +55,7 @@ export function sanitizeFields(v: unknown): GraphFields {
   return out
 }
 
-export type GraphLayout = {
+type GraphLayout = {
   /** Fields to hide, from the user's toggles plus whatever does not fit. */
   hidden: GraphField[]
   /** Value for `grid-template-columns`, shared by the header and every row. */

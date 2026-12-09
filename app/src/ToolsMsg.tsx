@@ -57,7 +57,7 @@ function Conventional({ onUse }: { onUse: (m: string) => void }) {
 }
 
 /** Template / conventional commit / emoji / snippet picker for the commit message box. */
-export function MessageHelper({ path, msg, setMsg, onClose }: { path: string; msg: string; setMsg: (m: string) => void; onClose: () => void }) {
+function MessageHelper({ path, msg, setMsg, onClose }: { path: string; msg: string; setMsg: (m: string) => void; onClose: () => void }) {
   const [tab, setTab] = useState<'template' | 'conventional' | 'emoji' | 'snippets'>('template')
   const [repoTpl, setRepoTpl] = useState<string | null>(null)
   useEffect(() => { fx.repoTemplate(path).then(setRepoTpl).catch(() => {}) }, [path])

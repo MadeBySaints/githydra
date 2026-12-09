@@ -6,7 +6,7 @@
 const KEYS = ['githydra.settings', 'githydra.profiles', 'githydra.workspaces']
 const PREFIXES = ['githydra.diff.']
 
-export const isSynced = (key: string) => KEYS.includes(key) || PREFIXES.some(p => key.startsWith(p))
+const isSynced = (key: string) => KEYS.includes(key) || PREFIXES.some(p => key.startsWith(p))
 
 type Store = { length: number; key: (i: number) => string | null; getItem: (k: string) => string | null; setItem: (k: string, v: string) => void }
 

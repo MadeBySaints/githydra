@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from './api'
 import { vx } from './api_viewx'
+import { useUi } from './ui'
 
 /** Minimal working-tree file editor: textarea with a synced line-number gutter, Tab inserts spaces, Ctrl+S saves. */
 export function Editor({ repo, file, onClose, onSaved }: { repo: string; file: string; onClose: () => void; onSaved: (staged: boolean) => void }) {
@@ -8,6 +9,7 @@ export function Editor({ repo, file, onClose, onSaved }: { repo: string; file: s
   const [orig, setOrig] = useState('')
   const [err, setErr] = useState('')
   const gut = useRef<HTMLDivElement>(null)
+  const { confirm } = useUi()
 
   useEffect(() => {
     api.readFile(repo, file).then(t => { setText(t); setOrig(t) }).catch(e => setErr(String(e)))
@@ -27,7 +29,7 @@ export function Editor({ repo, file, onClose, onSaved }: { repo: string; file: s
         <span className="spacer" />
         <button className="link" disabled={!dirty} onClick={() => save(false)}>Save</button>
         <button className="link" onClick={() => save(true)}>{dirty ? 'Save & stage' : 'Stage'}</button>
-        <button className="link" onClick={() => { if (!dirty || window.confirm('Discard unsaved edits?')) onClose() }}>Close</button>
+        <button className="link" onClick={async () => { if (!dirty || await confirm('Discard unsaved edits?', 'Discard')) onClose() }}>Close</button>
       </div>
       <div className="vx-editor-body">
         <div className="vx-gutter" ref={gut} aria-hidden>{Array.from({ length: lines }, (_, i) => i + 1).join('\n')}</div>

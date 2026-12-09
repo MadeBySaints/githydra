@@ -4,7 +4,7 @@ export type TrackerKind = 'jira' | 'linear'
 /** Non-secret connection info. Tokens live only in the OS keychain (backend). */
 export type TrackerCfg = { kind: TrackerKind; site: string; email: string }
 export type TIssue = { tracker: TrackerKind; key: string; title: string; status: string; status_type: 'todo' | 'progress' | 'done'; url: string; assignee: string; updated: string; description: string }
-export type TTransition = { id: string; name: string; status_type: 'todo' | 'progress' | 'done' }
+type TTransition = { id: string; name: string; status_type: 'todo' | 'progress' | 'done' }
 
 const c = <T,>(cmd: string, args: Record<string, unknown> = {}) => invoke<T>(cmd, args)
 

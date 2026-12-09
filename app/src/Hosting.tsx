@@ -95,6 +95,14 @@ export function HostingModal({ path, branch, onClose }: { path: string; branch: 
     if (sel?.kind !== 'pr' || !(await confirm(`${method[0].toUpperCase() + method.slice(1)} #${sel.n.number} into ${sel.n.target}?`, 'Merge'))) return
     await run('Merging', () => hx.prMerge(path, sel.n.number, method))
   }
+  const review = async (verdict: 'approve' | 'request-changes' | 'comment') => {
+    if (sel?.kind !== 'pr') return
+    if (verdict === 'request-changes' && !(await confirm(`Request changes on #${sel.n.number}? Add your reason to the comment box first if you want it sent.`, 'Request changes'))) return
+    const body = text
+    await run(verdict === 'approve' ? 'Approving' : verdict === 'request-changes' ? 'Requesting changes' : 'Sending review', () => hx.prReview(path, sel.n.number, verdict, body))
+    if (verdict !== 'request-changes') setText('')
+    open(sel)
+  }
 
   const repoName = info ? `${info.repo.host}/${info.repo.full}` : ''
   const noToken = info && !info.has_token
@@ -139,10 +147,13 @@ export function HostingModal({ path, branch, onClose }: { path: string; branch: 
           {sel.kind === 'pr' && reviews.length > 0 && <div className="hx-reviews">{reviews.map(r => <span key={r.author} className={'hx-rev hx-rev-' + r.state}>{r.author}: {r.state.replace('_', ' ')}</span>)}</div>}
           {sel.kind === 'pr' && <CiLine path={path} sha={sel.n.source} />}
           <div className="hx-comments">{comments.map((c, i) => <div key={i} className="hx-comment"><div className="faint"><b>{c.author}</b> · {when(c.created)}</div><pre className="body">{c.body}</pre></div>)}</div>
-          <textarea className="hx-text" placeholder="Write a comment…" value={text} onChange={e => setText(e.target.value)} />
+          <textarea className="hx-text" placeholder="Write a comment…" aria-label="Comment" value={text} onChange={e => setText(e.target.value)} />
           <div className="row" style={{ justifyContent: 'flex-start', flexWrap: 'wrap' }}>
             <button className="btn" style={{ width: 'auto', margin: 0, padding: '6px 16px' }} disabled={!text.trim() || !!busy} onClick={comment}>Comment</button>
             {sel.n.state === 'open' && sel.kind === 'pr' && <>
+              <button className="tab" disabled={!!busy} onClick={() => review('approve')}>Approve</button>
+              <button className="tab" disabled={!!busy} onClick={() => review('request-changes')}>Request changes</button>
+              <button className="tab" disabled={!!busy} onClick={() => review('comment')}>Review comment</button>
               <button className="tab" disabled={!!busy} onClick={() => merge('merge')}>Merge</button>
               <button className="tab" disabled={!!busy} onClick={() => merge('squash')}>Squash &amp; merge</button>
               <button className="tab" disabled={!!busy} onClick={() => merge('rebase')}>Rebase &amp; merge</button>

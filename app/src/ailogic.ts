@@ -24,7 +24,7 @@ export function parseConfig(raw: string | null): AiConfig {
 }
 
 export const providerDefault = (p: AiProvider) => PROVIDERS.find(x => x.id === p)?.model ?? ''
-export const keyRequired = (p: AiProvider) => PROVIDERS.find(x => x.id === p)?.keyRequired ?? true
+const keyRequired = (p: AiProvider) => PROVIDERS.find(x => x.id === p)?.keyRequired ?? true
 
 export function loadConfig(): AiConfig {
   try { return parseConfig(localStorage.getItem(AI_STORE)) } catch { return defaultConfig() }

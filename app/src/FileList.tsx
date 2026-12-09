@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Icon, type IconName } from './icons'
 import { buildTree, type TreeNode } from './sidetree'
 
-export type ListFile = { path: string; status: string }
+type ListFile = { path: string; status: string }
 
 const KEY = 'githydra.filesview'
 export function useFilesView() {
