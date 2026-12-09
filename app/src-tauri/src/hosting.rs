@@ -860,59 +860,66 @@ pub fn pr_comment(path: String, number: i64, body: String) -> Res<()> {
 
 /// Submit a review. `verdict`: approve | request-changes | comment. Unlike a plain comment this
 /// records the reviewer's decision, which is what a PR page is usually open for.
+/// One HTTP call a review verdict turns into: method, path suffix (`{n}` is the PR number), body.
+type ReviewCall = (&'static str, &'static str, Value);
+
+/// The provider-specific meaning of a verdict. Pure, so the spellings and the refusals are testable
+/// without a server: a wrong event name is exactly the kind of bug that only shows up live.
+fn review_plan(kind: Kind, verdict: &str, body: &str) -> Res<Vec<ReviewCall>> {
+    let review = |event: &'static str| vec![("POST", "/pulls/{n}/reviews", json!({ "event": event, "body": body }))];
+    let note = ("POST", "/merge_requests/{n}/notes", json!({ "body": body }));
+    let approve = ("POST", "/merge_requests/{n}/approve", json!({}));
+    Ok(match kind {
+        Kind::Github => match verdict {
+            "approve" => review("APPROVE"),
+            "request-changes" => review("REQUEST_CHANGES"),
+            "comment" => review("COMMENT"),
+            _ => return Err("Unknown review verdict".into()),
+        },
+        // Forgejo spells approval APPROVED; the two others match GitHub.
+        Kind::Forgejo => match verdict {
+            "approve" => review("APPROVED"),
+            "request-changes" => review("REQUEST_CHANGES"),
+            "comment" => review("COMMENT"),
+            _ => return Err("Unknown review verdict".into()),
+        },
+        // GitLab has approvals, not change requests. Faking one would be worse than saying so.
+        Kind::Gitlab => match verdict {
+            "approve" if body.is_empty() => vec![approve],
+            "approve" => vec![note, approve],
+            "comment" => vec![note],
+            "request-changes" => {
+                return Err("GitLab records approvals, not change requests. Approve it, or post a comment.".into());
+            }
+            _ => return Err("Unknown review verdict".into()),
+        },
+        Kind::Bitbucket => {
+            let comment = ("POST", "/pullrequests/{n}/comments", json!({ "content": { "raw": body } }));
+            let bit_approve = ("POST", "/pullrequests/{n}/approve", json!({}));
+            match verdict {
+                "approve" if body.is_empty() => vec![bit_approve],
+                "approve" => vec![bit_approve, comment],
+                "comment" => vec![comment],
+                "request-changes" => {
+                    return Err("Bitbucket Cloud has no request-changes call. Approve it, or post a comment.".into());
+                }
+                _ => return Err("Unknown review verdict".into()),
+            }
+        }
+        Kind::Azure => {
+            return Err("Submitting a review is not supported for Azure DevOps yet. Open the pull request in the browser."
+                .into());
+        }
+    })
+}
+
 #[tauri::command(async)]
 pub fn pr_review(path: String, number: i64, verdict: String, body: String) -> Res<()> {
     let c = ctx(&path)?;
     let body = body.trim().to_string();
-    match c.r.kind() {
-        Kind::Github => {
-            let event = match verdict.as_str() {
-                "approve" => "APPROVE",
-                "request-changes" => "REQUEST_CHANGES",
-                "comment" => "COMMENT",
-                _ => return Err("Unknown review verdict".into()),
-            };
-            c.api.send("POST", &format!("{}/pulls/{number}/reviews", c.base), json!({"event": event, "body": body}))?;
-        }
-        Kind::Forgejo => {
-            let event = match verdict.as_str() {
-                "approve" => "APPROVED",
-                "request-changes" => "REQUEST_CHANGES",
-                "comment" => "COMMENT",
-                _ => return Err("Unknown review verdict".into()),
-            };
-            c.api.send("POST", &format!("{}/pulls/{number}/reviews", c.base), json!({"event": event, "body": body}))?;
-        }
-        Kind::Gitlab => {
-            // GitLab has approvals, not change requests. Faking one would be worse than saying so.
-            match verdict.as_str() {
-                "approve" => {
-                    if !body.is_empty() {
-                        c.api.send("POST", &format!("{}/merge_requests/{number}/notes", c.base), json!({"body": body}))?;
-                    }
-                    c.api.send("POST", &format!("{}/merge_requests/{number}/approve", c.base), json!({}))?;
-                }
-                "comment" => {
-                    c.api.send("POST", &format!("{}/merge_requests/{number}/notes", c.base), json!({"body": body}))?;
-                }
-                "request-changes" => return Err("GitLab records approvals, not change requests. Approve it, or post a comment.".into()),
-                _ => return Err("Unknown review verdict".into()),
-            }
-        }
-        Kind::Bitbucket => match verdict.as_str() {
-            "approve" => {
-                c.api.send("POST", &format!("{}/pullrequests/{number}/approve", c.base), json!({}))?;
-                if !body.is_empty() {
-                    c.api.send("POST", &format!("{}/pullrequests/{number}/comments", c.base), json!({"content": {"raw": body}}))?;
-                }
-            }
-            "comment" => {
-                c.api.send("POST", &format!("{}/pullrequests/{number}/comments", c.base), json!({"content": {"raw": body}}))?;
-            }
-            "request-changes" => return Err("Bitbucket Cloud has no request-changes call. Approve it, or post a comment.".into()),
-            _ => return Err("Unknown review verdict".into()),
-        },
-        Kind::Azure => return Err("Submitting a review is not supported for Azure DevOps yet. Open the pull request in the browser.".into()),
+    for (method, suffix, payload) in review_plan(c.r.kind(), &verdict, &body)? {
+        let url = format!("{}{}", c.base, suffix.replace("{n}", &number.to_string()));
+        c.api.send(method, &url, payload)?;
     }
     Ok(())
 }
@@ -1474,6 +1481,63 @@ pub fn launchpad(accounts: Vec<Account>) -> Launchpad {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The review event names differ per provider, and getting one wrong only shows up live, so
+    /// the mapping is a pure function and checked here rather than against a real server.
+    #[test]
+    fn review_verdicts_map_per_provider() {
+        let event = |k: Kind, v: &str, b: &str| review_plan(k, v, b).map(|calls| {
+            calls
+                .iter()
+                .map(|(m, p, b)| (m.to_string(), p.to_string(), b.get("event").and_then(|e| e.as_str()).map(str::to_string)))
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(
+            event(Kind::Github, "approve", "hi").unwrap()[0].2.as_deref(),
+            Some("APPROVE")
+        );
+        assert_eq!(
+            event(Kind::Github, "request-changes", "").unwrap()[0].2.as_deref(),
+            Some("REQUEST_CHANGES")
+        );
+        assert_eq!(event(Kind::Github, "comment", "x").unwrap()[0].2.as_deref(), Some("COMMENT"));
+        // Forgejo is the odd one: approval is APPROVED, not APPROVE.
+        assert_eq!(
+            event(Kind::Forgejo, "approve", "").unwrap()[0].2.as_deref(),
+            Some("APPROVED")
+        );
+        assert!(event(Kind::Github, "approvee", "").is_err());
+        assert!(event(Kind::Forgejo, "looks-good", "").is_err());
+    }
+
+    #[test]
+    fn review_calls_match_each_providers_api() {
+        let paths = |k: Kind, v: &str, b: &str| {
+            review_plan(k, v, b).unwrap().into_iter().map(|(m, p, _)| format!("{m} {p}")).collect::<Vec<_>>()
+        };
+        assert_eq!(paths(Kind::Github, "comment", "x"), ["POST /pulls/{n}/reviews"]);
+        // GitLab: a comment is a note; approval is its own call, and the note goes first.
+        assert_eq!(paths(Kind::Gitlab, "comment", "x"), ["POST /merge_requests/{n}/notes"]);
+        assert_eq!(
+            paths(Kind::Gitlab, "approve", "x"),
+            ["POST /merge_requests/{n}/notes", "POST /merge_requests/{n}/approve"]
+        );
+        assert_eq!(paths(Kind::Gitlab, "approve", ""), ["POST /merge_requests/{n}/approve"]);
+        assert_eq!(
+            paths(Kind::Bitbucket, "approve", "x"),
+            ["POST /pullrequests/{n}/approve", "POST /pullrequests/{n}/comments"]
+        );
+        assert_eq!(paths(Kind::Bitbucket, "comment", "x"), ["POST /pullrequests/{n}/comments"]);
+    }
+
+    /// A provider that cannot express a verdict must say so, not quietly do something else.
+    #[test]
+    fn review_refusals_are_explicit() {
+        assert!(review_plan(Kind::Gitlab, "request-changes", "x").unwrap_err().contains("change requests"));
+        assert!(review_plan(Kind::Gitlab, "request-changes", "x").unwrap_err().contains("Approve"));
+        assert!(review_plan(Kind::Bitbucket, "request-changes", "x").unwrap_err().contains("comment"));
+        assert!(review_plan(Kind::Azure, "approve", "x").unwrap_err().contains("Azure"));
+    }
 
     #[test]
     fn parse_urls() {
