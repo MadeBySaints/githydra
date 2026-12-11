@@ -391,7 +391,9 @@ export function RepoView({ path, st, upd }: { path: string; st: Settings; upd: (
   const listRows = people ? people.rows : shown
   const listGw = q || found ? 0 : graphWidth(listRows)
   const List = view === 'days' ? DaysList : GraphList
-  const corners = view === 'people' ? 'elbow' as const : 'glide' as const
+  const corners = view === 'people'
+    ? (st.turns === 'curve' ? 'curve' as const : 'elbow' as const)
+    : (st.turns === 'curve' ? 'curve' as const : 'glide' as const)
   const cols = dragCol ? { ...st.graphCols, [dragCol.key]: dragCol.w } : st.graphCols
   const gl = layoutGraph(cols, st.graphFields, listGw, panelW)
   const resetCol = (k: GraphField) => upd({ graphCols: { ...st.graphCols, [k]: DEFAULT_COLS[k] } })

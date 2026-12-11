@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { CommitRow } from './api'
 import { initials } from './avatarlogic'
 import {
-  branchPath, glidePoints, glideSlice, joinGlidePoints, joinPath, laneColor, laneX, NODE_R, polyline,
+  branchPath, glidePoints, glideSlice, glideTight, joinGlidePoints, joinPath, laneColor, laneX, NODE_R, polyline,
 } from './graphshape'
 import { branchPoints, joinPoints, ribbon } from './glowshape'
 import type { Pt } from './graphshape'
@@ -81,8 +81,9 @@ export function rowSegs(row: CommitRow, height: number, plan?: RowPlan): Seg[] {
   const join = (l: number) => {
     const d = Math.abs(l - row.lane)
     // A join has only half a row to travel in, and no row below to borrow, so a wide one keeps
-    // the elbow: squeezing 88px into 20px would flatten it into a smear.
-    if (corners === 'elbow' || d > LANES_PER_ROW)
+    // the elbow: squeezing 88px into 20px would flatten it into a smear. "Curve every turn" asks
+    // for the flat S anyway, and never for a corner.
+    if (corners === 'elbow' || (corners === 'glide' && d > LANES_PER_ROW))
       return seg(l, joinPath(l, row.lane, height), joinPoints(l, row.lane, height), false, true)
     const pts = joinGlidePoints(l, row.lane, height)
     return seg(l, polyline(pts), pts, false, true)
@@ -96,11 +97,17 @@ export function rowSegs(row: CommitRow, height: number, plan?: RowPlan): Seg[] {
 
   const branch = (l: number) => {
     const g = long?.get(l)
-    // No borrowed rows means the lane ends too soon for the bend: a hop wider than one lane has
-    // to turn inside this row. The one-lane S needs no extra room, so it keeps its angle.
-    if (corners === 'elbow' || (!g && Math.abs(l - row.lane) > 1))
+    // An S inside this row: the one-lane glide, or the whole hop flattened into half a row when
+    // "curve every turn" is on and there are no borrowed rows to bend in.
+    if (!g && (corners === 'curve' || Math.abs(l - row.lane) <= 1)) {
+      const pts = corners === 'curve' ? glideTight(row.lane, l, height) : glidePoints(row.lane, l, height)
+      return seg(l, polyline(pts), pts, true, false)
+    }
+    // No borrowed rows and a curve is not wanted: the lane ends too soon for the bend, so the
+    // branch turns inside this row at a right angle.
+    if (!g || corners === 'elbow')
       return seg(l, branchPath(row.lane, l, height), branchPoints(row.lane, l, height), true, false)
-    const pts = g ? glideSlice(row.lane, l, height, g.k, 0) : glidePoints(row.lane, l, height)
+    const pts = glideSlice(row.lane, l, height, g.k, 0)
     return seg(l, polyline(pts), pts, true, false)
   }
 

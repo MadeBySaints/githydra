@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { branchPath, glidePoints, glideRows, glideSlice, joinGlidePoints, joinPath, LANES_PER_ROW, laneColor, laneX, polyline } from './graphshape'
+import { branchPath, glidePoints, glideRows, glideSlice, glideTight, joinGlidePoints, joinPath, LANES_PER_ROW, laneColor, laneX, polyline, type Pt } from './graphshape'
 
 describe('graph geometry', () => {
   it('turns toward the target lane in both directions', () => {
@@ -84,5 +84,34 @@ describe('glide corners', () => {
 
   it('writes the same shape as a path string', () => {
     expect(polyline([{ x: 1, y: 2 }, { x: 3, y: 4 }])).toBe('M1 2L3 4')
+  })
+})
+
+describe('curve every turn', () => {
+  const h = 40
+
+  it('squeezes a wide hop into its own row without a corner', () => {
+    const pts = glideTight(0, 9, h)
+    expect(pts[0]).toEqual({ x: laneX(0), y: h / 2 })
+    expect(pts[pts.length - 1].x).toBeCloseTo(laneX(9), 2)
+    expect(pts[pts.length - 1].y).toBeCloseTo(h, 2)
+    // It leaves and arrives along the lane. The samples are 1/16 apart, so the first step covers
+    // a little of the sideways travel by construction; what matters is that it is a small part
+    // of the whole hop, which a corner would not be.
+    const across = Math.abs(laneX(9) - laneX(0))
+    expect(Math.abs(pts[1].x - pts[0].x)).toBeLessThan(across * 0.03)
+    expect(Math.abs(pts[pts.length - 1].x - pts[pts.length - 2].x)).toBeLessThan(across * 0.03)
+    // every point stays inside the row
+    for (const p of pts) {
+      expect(p.y).toBeGreaterThanOrEqual(h / 2 - 0.01)
+      expect(p.y).toBeLessThanOrEqual(h + 0.01)
+    }
+  })
+
+  it('is flatter than the one-angle bend, which is the trade it makes', () => {
+    const tight = glideTight(0, 3, h)
+    const bend = glidePoints(0, 3, h)
+    const span = (p: Pt[]) => p[p.length - 1].y - p[0].y
+    expect(span(tight)).toBeLessThan(span(bend))
   })
 })

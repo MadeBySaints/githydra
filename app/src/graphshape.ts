@@ -84,6 +84,18 @@ export function joinGlidePoints(from: number, to: number, h: number): Pt[] {
 }
 
 /**
+ * The same bend squeezed into the one row it starts in, for the "curve every turn" setting.
+ *
+ * There is no row to borrow, so a wide hop has to cross its lanes in half a row and the curve
+ * comes out flat: it still leaves and arrives vertically, so there is no corner anywhere, but it
+ * is a long sweep rather than the one angle every other turn keeps. That is the trade the setting
+ * exists to show.
+ */
+export function glideTight(from: number, to: number, h: number): Pt[] {
+  return sCurve({ x: laneX(from), y: h / 2 }, { x: laneX(to), y: h }, 16)
+}
+
+/**
  * The part of a `k`-row glide that falls inside row `off` (0 is the row it starts in), in that
  * row's own coordinates. Each row draws only its slice, so a wide branch never has to overflow
  * its cell: every row still stops exactly on its own edge, which is what keeps the glow bands

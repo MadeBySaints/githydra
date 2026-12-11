@@ -70,3 +70,13 @@ describe('branch rows', () => {
     expect(planFor(plan, 0, 'elbow').corners).toBe('elbow')
   })
 })
+
+describe('curve every turn', () => {
+  it('borrows nothing, so no lane is hidden from any row', () => {
+    const plan = planBranches(jump(4, [clear(4), clear(4)]), false)
+    expect(plan.long.size).toBe(0)
+    expect(plan.cross.size).toBe(0)
+    expect(plan.skip.size).toBe(0)
+    for (let i = 0; i < 4; i++) expect(planFor(plan, i, 'curve').skip).toBeUndefined()
+  })
+})

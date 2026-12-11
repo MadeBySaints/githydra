@@ -22,7 +22,7 @@ export function DaysList({ rows, gw, selected, picked, onSelect, onMenu, onNeedM
   // Grouped once per list: the day of a commit never changes while it is loaded.
   const entries = useMemo(() => daySections(rows), [rows])
   const { off, total: totalH } = useMemo(() => entryOffsets(entries, h, DAY_H), [entries, h])
-  const plan = useMemo(() => planBranches(rows), [rows])
+  const plan = useMemo(() => planBranches(rows, corners !== 'curve'), [rows, corners])
 
   // Entry index → index in `rows`, so the graph plan and the stats stay keyed by commit.
   const rowIndex = useMemo(() => {

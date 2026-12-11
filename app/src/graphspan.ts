@@ -53,7 +53,7 @@ type SpanPlan = {
 
 /** What one row needs to know to draw its share of the plan. */
 export type RowPlan = {
-  corners: 'glide' | 'elbow'
+  corners: Corners
   /** branches that start here and borrow rows below: target lane → glide */
   long?: Map<number, Glide>
   /** glides crossing this row from above */
@@ -61,6 +61,14 @@ export type RowPlan = {
   /** lanes whose full-height line must be left out */
   skip?: Set<number>
 }
+
+/**
+ * How a lane change is drawn.
+ * - `glide`: one angle for every turn, borrowing rows below.
+ * - `curve`: every turn is an S inside its own row, no right angles anywhere, no rows borrowed.
+ * - `elbow`: the old right angles (the People view).
+ */
+export type Corners = 'glide' | 'curve' | 'elbow'
 
 /** Does lane `lane` exist at the top edge of this row? */
 const carries = (row: SpanRow, lane: number) =>
@@ -76,11 +84,15 @@ const clearRun = (row: SpanRow, lane: number) =>
  * The row count comes from the hop width, so the curve is never stretched to fit a row: a branch
  * either gets the room its angle needs, or it keeps the in-row elbow when the target lane is not
  * clear all the way down.
+ *
+ * `borrow: false` is the "curve every turn" setting: no row is taken from anyone, every lane is
+ * drawn in every row, and each turn is squeezed into its own row as a flat S instead.
  */
-export function planBranches(rows: SpanRow[]): SpanPlan {
+export function planBranches(rows: SpanRow[], borrow = true): SpanPlan {
   const long: SpanPlan['long'] = new Map()
   const cross: SpanPlan['cross'] = new Map()
   const skip: SpanPlan['skip'] = new Map()
+  if (!borrow) return { long, cross, skip }
 
   for (let r = 0; r < rows.length; r++) {
     const row = rows[r]
@@ -114,7 +126,7 @@ export function planBranches(rows: SpanRow[]): SpanPlan {
 }
 
 /** The plan for one row, with the corner style the view wants. */
-export function planFor(p: SpanPlan, i: number, corners: RowPlan['corners'] = 'glide'): RowPlan {
+export function planFor(p: SpanPlan, i: number, corners: Corners = 'glide'): RowPlan {
   const long = p.long.get(i), cross = p.cross.get(i), skip = p.skip.get(i)
   return long || cross || skip ? { corners, long, cross, skip } : { corners }
 }

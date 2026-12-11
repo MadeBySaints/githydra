@@ -10,7 +10,7 @@ import { StatCell } from './StatCell'
 import type { CommitStat } from './api_viewx'
 import { useStats, type LoadStats } from './useStats'
 import { laneColor, laneX, PAD } from './graphshape'
-import { planBranches, planFor, type RowPlan } from './graphspan'
+import { planBranches, planFor, type Corners, type RowPlan } from './graphspan'
 
 const MIN_GRAPH_W = 60 // fits the "GRAPH" column header
 /** Slack above and below the glow overlay's rows, so a blur at the edge can fade out. */
@@ -60,7 +60,7 @@ export type ListProps = {
   picked?: string[]
   wip?: Wip | null
   /** Corner style: the glide S (Lanes, Days) or today's right angles (People). */
-  corners?: RowPlan['corners']
+  corners?: Corners
   onSelect: (id: string, e: React.MouseEvent) => void; onMenu: (e: React.MouseEvent, r: CommitRow) => void
   onNeedMore: () => void
   dragRow?: (r: CommitRow) => React.HTMLAttributes<HTMLElement>
@@ -179,7 +179,7 @@ export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeed
   // Planned over every loaded row, not just the visible slice: a branch that starts above the
   // viewport still owns the lane the visible rows must leave out, and a plan that changed with
   // scrolling would make the lane flicker in and out as rows left the window.
-  const plan = useMemo(() => planBranches(rows), [rows])
+  const plan = useMemo(() => planBranches(rows, corners !== 'curve'), [rows, corners])
   const rowPlan = (i: number) => planFor(plan, i, corners)
 
   // The glow of every visible row lives in one overlay, not in each row. It has to paint above

@@ -21,12 +21,17 @@ export type Settings = {
   graphCols: GraphCols
   /** Which optional graph fields are drawn. */
   graphFields: GraphFields
+  /**
+   * How a lane change is drawn: `angle` keeps one angle for every turn and borrows the rows a
+   * wide hop needs, `curve` squeezes every turn into its own row so no corner is ever drawn.
+   */
+  turns: 'angle' | 'curve'
   /** How many commits the Map view may draw. */
   mapNodes: number
 }
 export const DEFAULTS: Settings = {
   theme: 'dark', fontSize: 14, density: 'normal', sideW: 252, detailW: 340, sideOpen: true, detailOpen: true, autoFetchMin: 0,
-  graphCols: { ...DEFAULT_COLS }, graphFields: { ...DEFAULT_FIELDS }, mapNodes: MAP_LIMIT_DEFAULT,
+  graphCols: { ...DEFAULT_COLS }, graphFields: { ...DEFAULT_FIELDS }, turns: 'angle', mapNodes: MAP_LIMIT_DEFAULT,
 }
 const KEY = 'githydra.settings'
 const ROW = { compact: 30, normal: 40, roomy: 50 }
@@ -42,6 +47,7 @@ export function loadSettings(): Settings {
       ...DEFAULTS, ...raw,
       graphCols: sanitizeCols(raw?.graphCols),
       graphFields: sanitizeFields(raw?.graphFields),
+      turns: raw?.turns === 'curve' ? 'curve' : 'angle',
       mapNodes: asMapNodes(raw?.mapNodes),
     }
   } catch { return { ...DEFAULTS, graphCols: { ...DEFAULT_COLS }, graphFields: { ...DEFAULT_FIELDS } } }
@@ -123,6 +129,14 @@ export function SettingsDialog({ s, upd, u, onClose }: { s: Settings; upd: (p: P
         <select value={s.density} onChange={e => upd({ density: e.target.value as Settings['density'] })}>
           <option value="compact">Compact</option><option value="normal">Normal</option><option value="roomy">Roomy</option>
         </select>
+        <label>Lane turns</label>
+        <div>
+          <select value={s.turns} onChange={e => upd({ turns: e.target.value as Settings['turns'] })}>
+            <option value="angle">One angle, borrowing rows</option>
+            <option value="curve">Curve every turn, all lanes</option>
+          </select>
+          <div className="faint">One angle keeps every branch and merge leaving the lane at the same slope, so a wide hop takes the rows it needs and the lane it crosses is hidden until it lands. Curve every turn keeps every lane drawn and bends each turn inside its own row instead; a wide hop becomes a flat sweep, but no right angle is ever drawn.</div>
+        </div>
         <label>Map size</label>
         <div>
           <select value={s.mapNodes} onChange={e => upd({ mapNodes: asMapNodes(e.target.value) })}>
