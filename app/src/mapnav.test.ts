@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  easeView, fitRows, fitView, glide, panBy, panSpeed, speedAtRest, toWorld, viewAtRest, visible, wheelScale, zoomAt,
+  easeView, fitView, focusOn, glide, panBy, panSpeed, speedAtRest, toWorld, viewAtRest, visible, wheelScale, zoomAt,
   MAX_SCALE, MIN_SCALE, type View,
 } from './mapnav'
 
@@ -92,30 +92,31 @@ describe('pan', () => {
 })
 
 describe('fit', () => {
-  const extent = { minX: -200, maxX: 200, minY: 0, maxY: 8000 }
+  const extent = { minX: -200, maxX: 200, minY: 0, maxY: 800 }
 
   it('fits everything when asked, and centres it', () => {
     const view = fitView(extent, 1000, 600)
-    expect(view.scale).toBeCloseTo((600 - 96) / 8000, 5)
+    expect(view.scale).toBeCloseTo((600 - 96) / 800, 5)
     const midX = ((extent.minX + extent.maxX) / 2) * view.scale + view.x
     expect(midX).toBeCloseTo(500, 4)
     const midY = ((extent.minY + extent.maxY) / 2) * view.scale + view.y
     expect(midY).toBeCloseTo(300, 4)
   })
 
-  it('opens on the newest rows rather than the width of a narrow map', () => {
-    // A five-lane history is ~220px wide and 8,000px tall. Fitting the width would zoom to 4x and
-    // show four commits; the opening view must be decided by how many rows read well.
-    const tall = { minX: 0, maxX: 220, minY: 0, maxY: 8000 }
-    const view = fitRows(tall, 1000, 700, 24)
-    expect(view.scale).toBeLessThan(1)
-    expect(view.scale).toBeGreaterThan(0.5)
-    // The newest row sits just above the bottom edge and the whole extent is out of view above.
-    const bottom = tall.maxY * view.scale + view.y
-    expect(bottom).toBeGreaterThan(600)
-    expect(bottom).toBeLessThan(700)
-    // Horizontally centred.
-    expect(((tall.minX + tall.maxX) / 2) * view.scale + view.x).toBeCloseTo(500, 4)
+  it('honours a maximum scale, so a tiny graph does not open at 8x', () => {
+    const view = fitView({ minX: 0, maxX: 20, minY: 0, maxY: 20 }, 1000, 600, { max: 1.15 })
+    expect(view.scale).toBe(1.15)
+  })
+
+  it('centres an exact point on the pane for a search result', () => {
+    const view = focusOn(250, -40, 1000, 600, 1.5)
+    expect(250 * view.scale + view.x).toBeCloseTo(500, 4)
+    expect(-40 * view.scale + view.y).toBeCloseTo(300, 4)
+  })
+
+  it('clamps a focus scale into the same range as a zoom', () => {
+    expect(focusOn(0, 0, 800, 600, 1e9).scale).toBe(MAX_SCALE)
+    expect(focusOn(0, 0, 800, 600, 1e-9).scale).toBe(MIN_SCALE)
   })
 })
 

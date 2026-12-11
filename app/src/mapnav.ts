@@ -87,11 +87,11 @@ export function glide(v: View, speed: { x: number; y: number }, dt: number, fric
 export const speedAtRest = (s: { x: number; y: number }) => Math.hypot(s.x, s.y) < 0.02
 
 /** Frame the whole map, centred, with `pad` screen px of margin. */
-export function fitView(e: Extent, w: number, h: number, opts: { pad?: number } = {}): View {
+export function fitView(e: Extent, w: number, h: number, opts: { pad?: number; max?: number } = {}): View {
   const pad = opts.pad ?? 48
   const bw = Math.max(1, e.maxX - e.minX)
   const bh = Math.max(1, e.maxY - e.minY)
-  const scale = clamp(Math.min((w - pad * 2) / bw, (h - pad * 2) / bh), MIN_SCALE, MAX_SCALE)
+  const scale = clamp(Math.min((w - pad * 2) / bw, (h - pad * 2) / bh), MIN_SCALE, opts.max ?? MAX_SCALE)
   return {
     scale,
     x: w / 2 - ((e.minX + e.maxX) / 2) * scale,
@@ -99,16 +99,10 @@ export function fitView(e: Extent, w: number, h: number, opts: { pad?: number } 
   }
 }
 
-/**
- * The view a map opens on: the newest `rows` commits, centred, with the newest row just above the
- * bottom edge. Fitting the *width* of a tall narrow map is meaningless (a five-lane history is
- * only a couple of hundred px wide, so width-only fit would zoom in until four commits filled the
- * screen); the number of rows the reader wants to see is the useful unit.
- */
-export function fitRows(e: Extent, w: number, h: number, rowPx: number, rows = 34, pad = 44): View {
-  const scale = clamp((h - pad * 2) / Math.max(1, rows * rowPx), MIN_SCALE, 1.4)
-  const cx = (e.minX + e.maxX) / 2
-  return { scale, x: w / 2 - cx * scale, y: h - pad - e.maxY * scale }
+/** Centre a world point in the pane at a given scale: the view a search result flies to. */
+export function focusOn(x: number, y: number, w: number, h: number, scale: number): View {
+  const s = clamp(scale, MIN_SCALE, MAX_SCALE)
+  return { scale: s, x: w / 2 - x * s, y: h / 2 - y * s }
 }
 
 /** Would a point be visible at this view? Used to skip drawing what is off screen. */
