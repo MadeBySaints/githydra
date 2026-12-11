@@ -69,8 +69,12 @@ export type Seg = {
 export function rowSegs(row: CommitRow, height: number, plan?: RowPlan): Seg[] {
   const x = laneX(row.lane), mid = height / 2
   const corners = plan?.corners ?? 'glide'
-  const skip = plan?.skip
-  const long = plan?.long
+  // Right-angled corners mean the straight lanes are drawn in full: a borrowed-row plan drawn
+  // half as a curve and half as an elbow would show the same branch twice.
+  const glide = corners !== 'elbow'
+  const skip = glide ? plan?.skip : undefined
+  const long = glide ? plan?.long : undefined
+  const cross = glide ? plan?.cross : undefined
   const seg = (lane: number, d: string, pts: Pt[], taperStart?: boolean, taperEnd?: boolean): Seg =>
     ({ lane, d, pts, taperStart, taperEnd })
 
@@ -92,18 +96,16 @@ export function rowSegs(row: CommitRow, height: number, plan?: RowPlan): Seg[] {
 
   const branch = (l: number) => {
     const g = long?.get(l)
-    const d = Math.abs(l - row.lane)
-    // Past the reach of the glide, the elbow is the honest shape: stretching an S over four
-    // lanes in one row only makes a squiggle.
-    if (corners === 'elbow' || (!g && d > LANES_PER_ROW))
+    // No borrowed rows means the lane ends too soon for the bend: a hop wider than one lane has
+    // to turn inside this row. The one-lane S needs no extra room, so it keeps its angle.
+    if (corners === 'elbow' || (!g && Math.abs(l - row.lane) > 1))
       return seg(l, branchPath(row.lane, l, height), branchPoints(row.lane, l, height), true, false)
-    const k = g?.k ?? 1
-    const pts = g ? glideSlice(row.lane, l, height, k, 0) : glidePoints(row.lane, l, height, 1)
+    const pts = g ? glideSlice(row.lane, l, height, g.k, 0) : glidePoints(row.lane, l, height)
     return seg(l, polyline(pts), pts, true, false)
   }
 
   return [
-    ...(plan?.cross ?? []).flatMap(across),
+    ...(cross ?? []).flatMap(across),
     ...row.pass.filter(l => !skip?.has(l)).map(l =>
       seg(l, `M${laneX(l)} 0V${height}`, [{ x: laneX(l), y: 0 }, { x: laneX(l), y: height }])),
     // A lane that continues down into this node: full width all the way, ending under the node.

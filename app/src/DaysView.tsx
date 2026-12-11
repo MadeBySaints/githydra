@@ -13,7 +13,7 @@ import { useStats } from './useStats'
  * one height, and windowing by index would drift once headers are in the flow. Offsets are
  * precomputed instead, so a scroll position still maps to the right slice.
  */
-export function DaysList({ rows, gw, selected, picked, onSelect, onMenu, onNeedMore, dragRow, dropRef, wip, loadStats, reveal, span = 1, corners = 'glide' }: ListProps) {
+export function DaysList({ rows, gw, selected, picked, onSelect, onMenu, onNeedMore, dragRow, dropRef, wip, loadStats, reveal, corners = 'glide' }: ListProps) {
   const box = useRef<HTMLDivElement>(null)
   const h = useRowHeight()
   const glowW = useGlowWidths()
@@ -22,7 +22,7 @@ export function DaysList({ rows, gw, selected, picked, onSelect, onMenu, onNeedM
   // Grouped once per list: the day of a commit never changes while it is loaded.
   const entries = useMemo(() => daySections(rows), [rows])
   const { off, total: totalH } = useMemo(() => entryOffsets(entries, h, DAY_H), [entries, h])
-  const plan = useMemo(() => planBranches(rows, span), [rows, span])
+  const plan = useMemo(() => planBranches(rows), [rows])
 
   // Entry index → index in `rows`, so the graph plan and the stats stay keyed by commit.
   const rowIndex = useMemo(() => {

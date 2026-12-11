@@ -43,15 +43,39 @@ function sCurve(a: Pt, b: Pt, steps: number): Pt[] {
 }
 
 /**
+ * The one angle every lane change takes: one lane sideways for half a row down.
+ *
+ * It is the angle a one-lane hop has always had, and making it the only angle is what keeps a
+ * two-lane hop from being flatter than a one-lane one, and a six-lane hop from going flat.
+ */
+export const LANES_PER_ROW = 2
+
+/** Rows a lane change of `d` lanes needs at that angle. One lane still fits its own row. */
+export const glideRows = (d: number) => 1 + Math.floor(Math.abs(d) / LANES_PER_ROW)
+
+/**
  * A branch that leaves this node and glides down into lane `to`, arriving `k` rows lower.
  *
  * Both ends are vertical: it leaves the node the way a lane does, and it meets the lane below
  * head-on instead of at a corner. That is what lets the glow run through the bend as one
- * continuous light rather than stopping at an elbow, and it is why a wide jump can borrow the
- * next row instead of squashing into a near-horizontal squiggle.
+ * continuous light rather than stopping at an elbow.
+ *
+ * The sideways travel always costs the same amount of height, so the bend has one angle no
+ * matter how wide the hop is. A wide hop therefore takes whole rows: it lands on the row edge
+ * below the bend, and where an even hop still has half a row left it runs straight down in the
+ * new lane. That is what makes a nine-lane merge a long, calm diagonal instead of a flat
+ * squiggle across the row.
  */
-export function glidePoints(from: number, to: number, h: number, k = 1): Pt[] {
-  return sCurve({ x: laneX(from), y: h / 2 }, { x: laneX(to), y: h * Math.max(1, k) }, Math.max(10, 12 * Math.max(1, k)))
+export function glidePoints(from: number, to: number, h: number, k = glideRows(to - from)): Pt[] {
+  const rows = Math.max(glideRows(to - from), Math.max(1, k))
+  const a = { x: laneX(from), y: h / 2 }
+  const lanes = Math.abs(laneX(to) - laneX(from)) / LANE_W
+  const b = { x: laneX(to), y: a.y + (lanes / LANES_PER_ROW) * h }
+  const pts = sCurve(a, b, Math.max(12, 12 * rows))
+  const end = h * rows
+  // An even hop finishes the bend mid-row; the rest is the lane itself, going straight down.
+  if (end > b.y + 0.05) pts.push({ x: b.x, y: r2(end) })
+  return pts
 }
 
 /** The same glide, the other way round: from lane `from` in the row above into this node. */

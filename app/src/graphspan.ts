@@ -1,17 +1,22 @@
 /**
- * How far a branch may travel vertically.
+ * How far down a branch has to travel to change lanes.
  *
- * A branch that hops one lane can turn inside its own row: 22px sideways over a 20px half-row
- * is a comfortable S. A hop of four lanes is 88px of sideways travel in the same 20px, and no
- * curve can make that look like a branch - it becomes a near-horizontal squiggle.
+ * Every lane change keeps one angle: two lanes of sideways travel per row down. A one-lane hop
+ * fits inside its own row; a wider branch borrows the rows below it, and the lane it is heading
+ * for is left out of those rows because the curve is drawing it. So a nine-lane merge takes five
+ * rows and arrives as a long diagonal at the same angle as a one-lane hop, instead of squashing
+ * into a near-horizontal squiggle across a single row.
  *
- * So a wide branch borrows the rows below it: the lane it is heading for is not drawn in those
- * rows, and the curve uses that room instead. Each borrowed row buys two lanes of glide, which
- * is why the reach is `2 * span`. Beyond the reach the branch keeps the old right-angled shape,
- * since stretching the S further would only make it worse.
+ * The rows are only borrowed while the target lane really is an unbroken run through them and
+ * still exists at the row the curve lands on. When it is not, there is nowhere to go sideways:
+ * the branch keeps the right-angled shape inside its own row, which is the honest picture of a
+ * lane that ends immediately.
  *
  * Pure, so the arithmetic can be tested without a browser.
  */
+import { glideRows } from './graphshape'
+
+export { LANES_PER_ROW } from './graphshape'
 
 export type SpanRow = {
   lane: number
@@ -57,9 +62,6 @@ export type RowPlan = {
   skip?: Set<number>
 }
 
-/** Lanes a curve can cross per borrowed row. Two is the point where an S still reads as a curve. */
-export const LANES_PER_ROW = 2
-
 /** Does lane `lane` exist at the top edge of this row? */
 const carries = (row: SpanRow, lane: number) =>
   row.pass.includes(lane) || row.merge_in.includes(lane) || (row.lane === lane && row.from_above)
@@ -69,12 +71,13 @@ const clearRun = (row: SpanRow, lane: number) =>
   row.pass.includes(lane) && row.lane !== lane && !row.merge_in.includes(lane)
 
 /**
- * Decide, for every branch in `rows`, whether it may borrow rows.
- * `span` is the user setting: 1 (stay in your row), 2 or 3 rows. Reach is always `2 * span`.
+ * Decide, for every branch in `rows`, how many rows it borrows for its one angle.
+ *
+ * The row count comes from the hop width, so the curve is never stretched to fit a row: a branch
+ * either gets the room its angle needs, or it keeps the in-row elbow when the target lane is not
+ * clear all the way down.
  */
-export function planBranches(rows: SpanRow[], span: number): SpanPlan {
-  const s = Math.max(1, Math.min(3, Math.round(span) || 1))
-  const reach = s * LANES_PER_ROW
+export function planBranches(rows: SpanRow[]): SpanPlan {
   const long: SpanPlan['long'] = new Map()
   const cross: SpanPlan['cross'] = new Map()
   const skip: SpanPlan['skip'] = new Map()
@@ -83,22 +86,16 @@ export function planBranches(rows: SpanRow[], span: number): SpanPlan {
     const row = rows[r]
     for (const to of row.to_parents) {
       if (to === row.lane) continue
-      const d = Math.abs(to - row.lane)
-      // One or two lanes always fit in a single row, and past the reach the elbow is better
-      // than a stretched S.
-      if (d <= LANES_PER_ROW || d > reach) continue
-      let k = Math.min(s, Math.ceil(d / LANES_PER_ROW))
+      // One lane fits its own row: it needs no plan, GraphCell bends it with the same angle.
+      const k = glideRows(to - row.lane)
+      if (k < 2) continue
       // Borrow a row only while the lane really is a straight run through it and the curve
       // still has something to land on. A lane that ends at a commit in between cannot be
-      // skipped, so the branch gives a row back instead.
-      while (k > 1) {
-        let ok = true
-        for (let m = r + 1; m < r + k && ok; m++) ok = !!rows[m] && clearRun(rows[m], to)
-        const land = rows[r + k]
-        if (ok && land && carries(land, to)) break
-        k--
-      }
-      if (k < 2) continue
+      // skipped, so there is no room for the bend and the branch keeps its elbow.
+      let ok = true
+      for (let m = r + 1; m < r + k && ok; m++) ok = !!rows[m] && clearRun(rows[m], to)
+      const land = rows[r + k]
+      if (!ok || !land || !carries(land, to)) continue
 
       const m = long.get(r) ?? new Map<number, Glide>()
       m.set(to, { from: row.lane, to, k, off: 0 })
@@ -122,8 +119,3 @@ export function planFor(p: SpanPlan, i: number, corners: RowPlan['corners'] = 'g
   return long || cross || skip ? { corners, long, cross, skip } : { corners }
 }
 
-/** Short label for the setting: what a branch may cover at each span. */
-export const spanLabel = (span: number) => {
-  const s = Math.max(1, Math.min(3, Math.round(span) || 1))
-  return `${s} row${s === 1 ? '' : 's'} · ${s * LANES_PER_ROW} lanes`
-}

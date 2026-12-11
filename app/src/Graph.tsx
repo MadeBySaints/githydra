@@ -59,8 +59,6 @@ export type ListProps = {
   loadStats?: LoadStats
   picked?: string[]
   wip?: Wip | null
-  /** How many rows a wide branch may borrow (1-3). Reach is twice this, in lanes. */
-  span?: number
   /** Corner style: the glide S (Lanes, Days) or today's right angles (People). */
   corners?: RowPlan['corners']
   onSelect: (id: string, e: React.MouseEvent) => void; onMenu: (e: React.MouseEvent, r: CommitRow) => void
@@ -123,7 +121,7 @@ export function CommitLine({ row: r, gw, h, plan, stat, selected, onSelect, onMe
 }
 
 /** Windowed commit list: only rows near the viewport are in the DOM, so huge histories stay smooth. Scrolls inside the nearest `.graph`. */
-export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeedMore, dragRow, dropRef, wip, loadStats, reveal, span = 1, corners = 'glide' }: ListProps) {
+export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeedMore, dragRow, dropRef, wip, loadStats, reveal, corners = 'glide' }: ListProps) {
   const box = useRef<HTMLDivElement>(null)
   const h = useRowHeight()
   const glowW = useGlowWidths()
@@ -181,7 +179,7 @@ export function GraphList({ rows, gw, selected, picked, onSelect, onMenu, onNeed
   // Planned over every loaded row, not just the visible slice: a branch that starts above the
   // viewport still owns the lane the visible rows must leave out, and a plan that changed with
   // scrolling would make the lane flicker in and out as rows left the window.
-  const plan = useMemo(() => planBranches(rows, span), [rows, span])
+  const plan = useMemo(() => planBranches(rows), [rows])
   const rowPlan = (i: number) => planFor(plan, i, corners)
 
   // The glow of every visible row lives in one overlay, not in each row. It has to paint above
