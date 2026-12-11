@@ -1,0 +1,58 @@
+# Builds the Linux bundles (.deb, .rpm, .AppImage) without needing a release tag, and keeps them as
+# downloadable artifacts. release.yml only runs on a v* tag, so before this the only way to find out
+# whether main still builds for Linux was to cut a release.
+name: linux
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - '.github/workflows/linux.yml'
+  pull_request:
+    paths:
+      - 'app/**'
+      - '.github/workflows/linux.yml'
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bundle:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev pkg-config
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm, cache-dependency-path: app/pnpm-lock.yaml }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with: { workspaces: 'app/src-tauri -> target' }
+      - run: pnpm install --frozen-lockfile
+        working-directory: app
+      # The updater signature needs a private key that a pull request must not have. The bundles
+      # themselves are what this job is checking, so the .sig files are turned off for it.
+      - name: Build bundles
+        run: pnpm tauri build --config tauri.bundle-only.json
+        working-directory: app
+      - name: Show what was built
+        run: |
+          ls -lh src-tauri/target/release/bundle/deb/*.deb src-tauri/target/release/bundle/appimage/*.AppImage 2>/dev/null || true
+          ls -lh src-tauri/target/release/bundle/rpm/*.rpm 2>/dev/null || true
+        working-directory: app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: githydra-linux-${{ github.sha }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            app/src-tauri/target/release/bundle/deb/*.deb
+            app/src-tauri/target/release/bundle/rpm/*.rpm
+            app/src-tauri/target/release/bundle/appimage/*.AppImage
