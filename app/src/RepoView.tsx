@@ -391,7 +391,9 @@ export function RepoView({ path, st, upd }: { path: string; st: Settings; upd: (
   const listRows = people ? people.rows : shown
   const listGw = q || found ? 0 : graphWidth(listRows)
   const List = view === 'days' ? DaysList : GraphList
-  const corners = view === 'people' ? 'elbow' as const : 'glide' as const
+  const corners = view === 'people'
+    ? (st.turns === 'curve' ? 'curve' as const : 'elbow' as const)
+    : (st.turns === 'curve' ? 'curve' as const : 'glide' as const)
   const cols = dragCol ? { ...st.graphCols, [dragCol.key]: dragCol.w } : st.graphCols
   const gl = layoutGraph(cols, st.graphFields, listGw, panelW)
   const resetCol = (k: GraphField) => upd({ graphCols: { ...st.graphCols, [k]: DEFAULT_COLS[k] } })
@@ -545,7 +547,7 @@ export function RepoView({ path, st, upd }: { path: string; st: Settings; upd: (
                   <span className="sha">SHA<ColGrip k="sha" onStart={startResize} onReset={resetCol} /></span>
                   <span className="when">When<ColGrip k="when" onStart={startResize} onReset={resetCol} /></span>
                 </div>
-                <List reveal={reveal} loadStats={loadStats} rows={listRows} gw={listGw} selected={selected} picked={picked} onMenu={commitMenu} onNeedMore={loadMore} span={st.branchSpan} corners={corners}
+                <List reveal={reveal} loadStats={loadStats} rows={listRows} gw={listGw} selected={selected} picked={picked} onMenu={commitMenu} onNeedMore={loadMore} corners={corners}
                   onSelect={(id, e) => {
                     const next = nextPick(shown.map(r => r.id), picked, selected, id, e.ctrlKey || e.metaKey, e.shiftKey)
                     setPicked(next)
