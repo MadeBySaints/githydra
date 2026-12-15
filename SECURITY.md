@@ -22,7 +22,7 @@ steps to reproduce. We aim to acknowledge a report within a few days.
 ## Scope
 
 The desktop application, its Rust backend and the built-in MCP server. The
-project's Forgejo mirror at `git.dpsusa.dev` is infrastructure; report problems
+project's Forgejo mirror at `git.hydrasoftware.dev` is infrastructure; report problems
 there through the same private channel.
 
 ## What is never a vulnerability
