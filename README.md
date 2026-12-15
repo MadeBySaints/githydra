@@ -6,7 +6,7 @@ No account, no telemetry, no paid tier. Your repositories stay on your machine.<
 <p align="center">
 <a href="https://github.com/MadeBySaints/githydra/releases/latest">Download</a> ·
 <a href="#build-from-source">Build from source</a> ·
-<a href="https://git.dpsusa.dev/madebysaints/githydra">Forgejo mirror</a>
+<a href="https://git.hydrasoftware.dev/madebysaints/githydra">Forgejo mirror</a>
 </p>
 
 ![The commit graph of a sample repository: branches, tags, remote refs, four authors and a working tree with staged, unstaged and untracked files](brand/screens/graph.png)
