@@ -8,8 +8,7 @@ Discord and issues are both public to others, so do not post passwords, tokens o
 
 ## Account or personal data
 
-Ask privately by email: <support@hydrasoftware.dev> for account questions and
-<privacy@hydrasoftware.dev> for questions about personal data.
+Ask privately about accounts or personal data: <contact@hydrasoftware.dev>.
 
 ## Security problems
 

@@ -15,8 +15,8 @@ Discord. Report it privately, either way:
 The full [security policy](https://hydrasoftware.dev/security) covers testing rules and safe harbor.
 
 Please include the version, your operating system and the steps to reproduce, with any
-tokens or personal data replaced by placeholders. We aim to acknowledge a report within a
-few days.
+tokens or personal data replaced by placeholders. We aim to acknowledge a report within 7
+days.
 
 ## Scope
 
