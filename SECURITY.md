@@ -6,14 +6,17 @@ a log or `localStorage`.
 
 ## Reporting a vulnerability
 
-Please do **not** open a public issue for a security problem. Instead, use the
-[GitHydra security report form](https://hydrasoftware.dev/contact?reason=githydra-security),
-or email <githydra-reports@hydrasoftware.dev>.
+Please do **not** report a security problem in a public issue, a pull request or on
+Discord. Report it privately, either way:
+
+- the [Githydra security report form](https://hydrasoftware.dev/contact?reason=security&project=githydra), or
+- email <githydra-reports@hydrasoftware.dev>.
 
 The full [security policy](https://hydrasoftware.dev/security) covers testing rules and safe harbor.
 
-Please include the version (Settings → About), your operating system, and the
-steps to reproduce. We aim to acknowledge a report within a few days.
+Please include the version, your operating system and the steps to reproduce, with any
+tokens or personal data replaced by placeholders. We aim to acknowledge a report within a
+few days.
 
 ## Scope
 

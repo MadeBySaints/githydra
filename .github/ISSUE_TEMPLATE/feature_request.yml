@@ -1,31 +1,57 @@
 name: Feature request
-description: Suggest an improvement
+description: "Suggest an improvement to Githydra."
+title: "[Feature]: "
 labels: [enhancement]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea. To talk it over first, ask on [Discord](https://discord.gg/GJAKtzWs4R).
+
+        **Do not post passwords, tokens, API keys or personal data.** Issues are public.
+
+        **Do not report security problems here.** Use the [private security form](https://hydrasoftware.dev/contact?reason=security&project=githydra) or email githydra-reports@hydrasoftware.dev.
+  - type: dropdown
+    id: area
+    attributes:
+      label: "Area"
+      options:
+        - "Commit graph and history"
+        - "Staging, commits and diffs"
+        - "Branches, remotes, stashes and worktrees"
+        - "Code hosts and issue trackers"
+        - "AI and MCP server"
+        - "Cloud sharing"
+        - "Interface and settings"
+        - "Other"
+    validations:
+      required: true
   - type: textarea
     id: problem
     attributes:
-      label: What problem would this solve?
-      description: Describe the situation, not only the solution.
+      label: "What problem would this solve?"
+      description: "Describe the situation, not only the solution."
     validations:
       required: true
   - type: textarea
     id: idea
     attributes:
-      label: What would you like to happen?
+      label: "What would you like to happen?"
     validations:
       required: true
   - type: textarea
     id: alternatives
     attributes:
-      label: Alternatives you have tried
-      description: Other clients, command-line workarounds, or add-on tools.
+      label: "Alternatives you have tried"
+      description: "Other clients, command-line workarounds or add-on tools."
   - type: checkboxes
     id: checks
     attributes:
       label: Before submitting
       options:
-        - label: I searched existing issues and the README for this idea.
+        - label: "I searched existing issues and the README for this idea."
           required: true
-        - label: This does not add accounts, telemetry or a paid tier. Githydra is free for everyone.
+        - label: "This does not add accounts, telemetry or a paid tier. Githydra is free for everyone."
+          required: true
+        - label: "This report contains no passwords, tokens, personal data or security vulnerability details."
           required: true
